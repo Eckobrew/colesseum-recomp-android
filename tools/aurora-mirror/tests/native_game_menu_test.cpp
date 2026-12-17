@@ -1,0 +1,63 @@
+#include "native_game_menu.h"
+#include <cassert>
+#include <cstring>
+#include <vector>
+int main() {
+  std::vector<uint8_t> ram(24*1024*1024);
+  CPUState cpu{};cpu.ram=ram.data();cpu.ram_size=ram.size();cpu.lr=0x80012340;
+  auto put=[&](uint32_t a,uint32_t v,unsigned size=4){for(unsigned i=0;i<size;i++)ram[(a&0x1FFFFFF)+size-1-i]=uint8_t(v>>(i*8));};
+  auto get=[&](uint32_t a,unsigned size=4){uint32_t v=0;for(unsigned i=0;i<size;i++)v=v*256+ram[(a&0x1FFFFFF)+i];return v;};
+  NativeGameMenu menu;HostSettings settings;int changes=0,exits=0;
+  menu.settings=[&]{return settings;};menu.apply=[&](const HostSettings& s){settings=s;changes++;};menu.quit=[&]{exits++;};
+  assert(!menu.host_call(&cpu,0x8010264C));assert(!menu.reserved_address());
+  cpu.gpr[3]=0x81800000;assert(!menu.host_call(&cpu,0x8009AFC0));
+  uint32_t base=menu.reserved_address();assert(base==0x817FC000&&cpu.gpr[3]==base);
+  cpu.gpr[3]=0x81800000;menu.host_call(&cpu,0x8009AFC0);assert(cpu.gpr[3]==base);
+  cpu.gpr[3]=0x81000000;menu.host_call(&cpu,0x8009AFC0);assert(cpu.gpr[3]==0x81000000);
+  put(0x80478B08,0x804024E8);put(0x804024F0,0x80600000);put(0x80600003,1,1);
+  put(0x804024EC,2,2);put(0x8040250C,0x80600200);
+  put(0x80600200,0,2);put(0x80600202,22,1);put(0x80600203,22,1);put(0x80600204,0x80630000);
+  put(0x80600208,0xFFFF,2);
+  for(unsigned id:{0x917,0x525,0xA8A})put(0x802EF0A8+id*28,0x40,1);
+  cpu.gpr[3]=0x80;menu.host_call(&cpu,0x8010264C);
+  assert(get(0x804024F0)==base&&get(base+8)==0x80600000);
+  assert(get(base,2)==0xE00&&get(base+4,2)==16);
+  assert(get(base+3,1)==5&&get(base+0x2200+16,2)==5&&get(base+0x2200+20)==0x80630000);
+  assert(get(0x802EF0A8+0x917*28,1)==0x40); // original Quit chain is intact
+  cpu.gpr[3]=0x7001;cpu.downcount=100;assert(menu.host_call(&cpu,0x8005D934));
+  assert(cpu.gpr[3]==base+0x3000+28&&cpu.pc==cpu.lr&&cpu.downcount==99);
+  // Original Options -> More settings -> actual live settings, both directions.
+  uint32_t win=0x80610000;put(0x80404AD0,0x7B);put(0x80404AD8,win);put(win+4,0x7B);put(win+1,2,1);
+  put(0x803A1FC8,2);put(0x80404AE0,0x10,2);
+  assert(!menu.host_call(&cpu,0x801028E0));assert(menu.settings_page()==1);assert(get(0x80404AE0,2)==0);
+  put(0x80404AE2,8,2);menu.host_call(&cpu,0x801028E0);assert(settings.aspect=="4:3"&&changes==1);
+  put(0x80404AE2,4,2);menu.host_call(&cpu,0x801028E0);assert(settings.aspect=="auto"&&changes==2);
+  put(0x80404AE0,0x20,2);put(0x80404AE2,0,2);menu.host_call(&cpu,0x801028E0);assert(menu.settings_page()==0);
+  // One list scrolls beyond the three visible native rows; L/R changes values.
+  put(0x80404AE0,0x10,2);menu.host_call(&cpu,0x801028E0);put(0x80404AE0,0,2);
+  for(int i=0;i<3;i++){put(0x80404AE2,2,2);menu.host_call(&cpu,0x801028E0);}
+  assert(get(0x803A1FC8)==2); // selected Volume is the bottom visible row
+  put(0x80404AE2,4,2);menu.host_call(&cpu,0x801028E0);assert(settings.volume==90);
+  put(0x80404AE2,8,2);menu.host_call(&cpu,0x801028E0);assert(settings.volume==100);
+  for(int i=0;i<6;i++){put(0x80404AE2,2,2);menu.host_call(&cpu,0x801028E0);}
+  uint32_t done=base+0x200+6*0x100;
+  assert(get(done,2)=='D'&&get(done+2,2)=='O'); // final row is Done, not a page switch
+  put(0x80404AE2,0,2);put(0x80404AE0,0x10,2);menu.host_call(&cpu,0x801028E0);
+  assert(menu.settings_page()==0&&get(0x803A1FC8)==2&&get(0x80404AE0,2)==0x10);
+  // Exit is intercepted without closing the underlying native window.
+  put(win+4,0xAA);put(0x80404AD0,0xAA);put(win+0x95,5,1);put(0x80404AE0,0x10,2);
+  menu.host_call(&cpu,0x801028E0);assert(!exits);assert(get(0x80404AE0,2)==0);
+  cpu.gpr[1]=0x807FFF00;cpu.gpr[29]=0xAA;cpu.gpr[12]=123;cpu.cr=0x12345678;cpu.timebase=12;
+  assert(menu.host_call(&cpu,0x80104694));assert(cpu.pc==0x80106D3C&&cpu.gpr[4]==0xE0000002);
+  cpu.gpr[1]-=0x80;assert(!menu.host_call(&cpu,0x80104694));cpu.gpr[1]+=0x80;
+  assert(menu.host_call(&cpu,0x80104694));assert(cpu.pc==0x8001E074&&cpu.gpr[6]==1);
+  cpu.gpr[3]=1;assert(menu.host_call(&cpu,0x80104694));assert(cpu.pc==0x801069FC);
+  cpu.gpr[12]=999;cpu.cr=0;cpu.timebase=50;
+  assert(!menu.host_call(&cpu,0x80104694));assert(!exits&&cpu.gpr[12]==123&&cpu.cr==0x12345678&&cpu.timebase==50);
+  // A fresh confirmation accepts Yes; an unconfirmed request never exits.
+  put(0x80404AE0,0x10,2);menu.host_call(&cpu,0x801028E0);
+  assert(menu.host_call(&cpu,0x80104694));assert(menu.host_call(&cpu,0x80104694));
+  cpu.gpr[3]=0;assert(menu.host_call(&cpu,0x80104694));assert(!menu.host_call(&cpu,0x80104694));assert(exits==1);
+  // Reopening options resets the page without relinking the message bank.
+  cpu.gpr[3]=0x80;menu.host_call(&cpu,0x8010264C);assert(get(base+8)==0x80600000);
+}

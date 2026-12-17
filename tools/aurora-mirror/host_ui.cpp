@@ -421,3 +421,13 @@ bool host_ui_hd_text() { return g_hd_text; }
 float host_ui_window_aspect() { return g_window_aspect; }
 
 bool host_ui_stretch_movies() { return g_stretch_movies; }
+
+void host_ui_apply_native_settings(const HostSettings& s) {
+  g_volume=std::clamp(s.volume,0,100);audio_out_set_volume(float(g_volume)/100.f);
+  g_aspect=s.aspect=="4:3"?0:s.aspect=="16:9"?1:2;
+  g_frame_rate=s.frame_rate=="60"?1:s.frame_rate=="120"?2:s.frame_rate=="display"?3:0;
+  g_hd_text=s.hd_text;g_stretch_movies=s.stretch_movies;g_pause_on_focus_loss=s.pause_on_focus_loss;
+#ifdef __ANDROID__
+  touch_overlay_configure(s.touch_controls,s.touch_opacity);
+#endif
+}

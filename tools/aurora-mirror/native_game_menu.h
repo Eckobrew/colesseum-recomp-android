@@ -1,0 +1,40 @@
+#pragma once
+#include "host_config.h"
+#include "core/cpu.h"
+#include <functional>
+#include <optional>
+
+// GC6E01 menu extension. All visible elements are guest window sprites/messages.
+// No host overlay or draw calls are used to display the settings or confirmation.
+class NativeGameMenu {
+public:
+  std::function<HostSettings()> settings;
+  std::function<void(const HostSettings&)> apply;
+  std::function<void()> quit;
+  bool host_call(CPUState* cpu, uint32_t entry);
+  uint32_t reserved_address() const { return base; }
+  int settings_page() const { return page; }
+private:
+  uint32_t base=0;
+  bool installed=false;
+  bool pending_exit=false;
+  uint32_t pending_menu=0;
+  int page=0,selected=0,scroll=0;
+  bool release_gate=false;
+  struct Continuation {
+    uint32_t gpr[32]; double fpr[32],ps1[32];
+    uint32_t lr,ctr,cr,xer,fpscr,stack;
+    int step=0; bool accepted=false;
+  };
+  std::optional<Continuation> confirmation;
+  CPUState* cpu=nullptr;
+  bool valid(uint32_t address,uint32_t size=4) const;
+  uint32_t read(uint32_t address,unsigned size=4) const;
+  void write(uint32_t address,uint32_t value,unsigned size=4);
+  void text(unsigned slot,const char* value);
+  void install();
+  void refresh();
+  bool tick();
+  bool confirm_exit();
+  bool ret(uint32_t value=0);
+};

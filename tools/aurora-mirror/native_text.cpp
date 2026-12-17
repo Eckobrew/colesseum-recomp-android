@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gxruntime/utf8_file.h"
 #include "native_text.h"
+#include "menu_font_style.h"
 
 #include <algorithm>
 #include <atomic>
@@ -272,8 +273,9 @@ void rasterize(const Glyph& glyph, uint32_t scale, std::vector<uint8_t>* rgba, u
   const int by0 = (glyph.y - r.y0) * int(scale);
   const int bw = glyph.w * int(scale);
   const int bh = glyph.h * int(scale);
-  if (is_game_symbol(glyph) || !draw_font_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh))
+  if (glyph.font == 5 || is_game_symbol(glyph) || !draw_font_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh))
     draw_game_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh);
+  if(glyph.font==5)menu_font_style(*rgba,*width,*height,scale);
 }
 
 }  // namespace
@@ -288,7 +290,7 @@ void native_text_set_guest_ram(const uint8_t* ram, uint32_t size) {
 }
 
 int native_text_place_slot(uint32_t code, uint32_t font, int32_t height, int32_t* y_offset) {
-  if (!g_enabled || !font_ready())
+  if (font == 5 || !g_enabled || !font_ready())
     return 0;
   Glyph glyph;
   glyph.code = uint16_t(code);
@@ -319,9 +321,10 @@ int native_text_place_slot(uint32_t code, uint32_t font, int32_t height, int32_t
 
 // Aurora's render thread only.
 bool native_text_rasterize(const u32 words[5], u32 scale, AuroraTextGlyph* out) {
-  if (!g_enabled || !font_ready())
-    return false;
   const Glyph glyph = decode(words);
+  // Menu styling works even when an Android substitute font is unavailable
+  // or HD dialogue text is disabled. It uses the actual game bitmap glyphs.
+  if (glyph.font != 5 && (!g_enabled || !font_ready()))return false;
   const Rect r = cleared_rect(glyph);
   const int x0 = std::max(r.x0, 0), y0 = std::max(r.y0, 0);
   const int x1 = std::min(r.x1, 512), y1 = std::min(r.y1, 512);

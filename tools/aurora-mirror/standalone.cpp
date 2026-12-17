@@ -26,6 +26,9 @@
 #include "ax_hle.h"
 #include "host_config.h"
 #include "host_ui.h"
+#ifdef __ANDROID__
+#include "native_game_menu.h"
+#endif
 #include "memcard.h"
 #include "native_text.h"
 #include "pad_input.h"
@@ -1360,10 +1363,12 @@ void advance_time(uint64_t cycles) {
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_start;
 #ifdef __ANDROID__
+NativeGameMenu g_native_game_menu;
 bool g_profile_startup = false;
 uint64_t g_native_movie_frames=0, g_native_movie_declined=0;
 bool g_native_movie_enabled=true;
 bool native_movie_call(CPUState* cpu,uint32_t operation) {
+  if(g_native_game_menu.host_call(cpu,operation))return true;
   if(operation!=0x54485056u || !g_native_movie_enabled)return false;
   const uint32_t work=uint32_t(cpu->gpr[7]);
   const bool valid_work=((work&0xe0000000u)==0x80000000u || (work&0xe0000000u)==0xc0000000u)
@@ -2015,6 +2020,11 @@ static int standalone_main(int argc, char** argv) {
 #endif
   aurora_native_configure(unsigned(settings.window_width), unsigned(settings.window_height), settings.vsync);
   host_ui_init(settings);
+#ifdef __ANDROID__
+  g_native_game_menu.settings=[] {HostSettings s=g_settings;host_ui_store(&s);return s;};
+  g_native_game_menu.apply=[](const HostSettings& s){host_ui_apply_native_settings(s);save_settings();};
+  g_native_game_menu.quit=[] {aurora_native_request_quit();};
+#endif
   aurora_native_configure_texture_pack(settings.texture_pack.c_str());
   aurora_native_set_frame_rate(0, false, 1);
   // Widescreen frames at their own aspect, with bars where the window's shape

@@ -34,3 +34,5 @@ bool host_ui_hd_text();
 float host_ui_window_aspect();
 
 bool host_ui_stretch_movies();
+
+void host_ui_apply_native_settings(const HostSettings& settings);

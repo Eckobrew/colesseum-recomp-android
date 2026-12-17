@@ -132,7 +132,7 @@ so this preparation does not promise to eliminate every first-encounter hitch.
 ## Verification
 
 ```sh
-cmake --build build/host-tools --target colosseum-host-tests colosseum-pad-tests colosseum-idle-tests colosseum-path-tests colosseum-ram-tests colosseum-touch-tests colosseum-lifecycle-tests colosseum-graphics-prepare-tests colosseum-pacing-tests colosseum-audio-tests colosseum-cache-tests colosseum-thp-tests colosseum-pipe-log-tests -j3
+cmake --build build/host-tools --target colosseum-host-tests colosseum-pad-tests colosseum-idle-tests colosseum-path-tests colosseum-ram-tests colosseum-touch-tests colosseum-lifecycle-tests colosseum-graphics-prepare-tests colosseum-pacing-tests colosseum-audio-tests colosseum-cache-tests colosseum-thp-tests colosseum-pipe-log-tests colosseum-native-menu-tests colosseum-menu-font-tests -j3
 ctest --test-dir build/host-tools --output-on-failure -R '^standalone-'
 python3 scripts/smoke-android-module.py
 python3 scripts/verify-android.py android/app/build/outputs/apk/debug/app-debug.apk
@@ -188,3 +188,8 @@ This avoids the Android libc FILE-lock deadlock with global stdio flushes at
 exit. Saves and pipeline writes are completed before the process exits. A host
 regression test covers flushing while the log pipe is idle, fragmented/long
 messages, and EOF; the same test can be cross-compiled for Android libc.
+
+## Native game options
+
+Version 0.8 extends the opening menu and its own Options screen. See
+[NATIVE-MENU.md](NATIVE-MENU.md) for controls, scrolling controls and build details.
