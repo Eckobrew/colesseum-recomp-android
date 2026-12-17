@@ -378,7 +378,7 @@ uint64_t thread_cpu_ns() {
   return uint64_t(ts.tv_sec) * 1000000000u + uint64_t(ts.tv_nsec);
 }
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
 std::string read_line(const std::string& path) {
   std::ifstream in(path);
   std::string line;
@@ -700,7 +700,7 @@ void render_present(float aspect, int fill) {
 
 bool g_main_thread_renderer = false;
 bool g_async = [] {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
   // Cocoa/SDL video initialization must run on the application's main thread.
   return false;
 #else
@@ -1018,8 +1018,10 @@ AURORA_NATIVE_API void aurora_native_run_main_thread(void (*guest)(void*), void*
     return;
   }
   std::thread emulation([=] {
-#ifdef __APPLE__
+#if defined(__APPLE__)
     pthread_setname_np("Colosseum guest");
+#elif defined(__ANDROID__)
+    pthread_setname_np(pthread_self(), "Colosseum guest");
 #endif
     guest(data);
     // Queue the final partial frame before telling the main thread to drain.

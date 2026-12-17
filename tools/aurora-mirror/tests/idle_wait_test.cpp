@@ -36,5 +36,18 @@ int main() {
   s.r0 = 1; check(wait() == 0); s.r0 = 0;
   s.pc = 0x800FEAEC; check(wait() == 0); s.pc = 0x800FEB9C;
   write(0x80410008, 2); ram[0x41000D] = 0; check(wait() == 0);
+  // The real generated C yields mid-scan, with r3 holding the current task.
+  s.pc=0x800FEA98; s.r3=0x80410000; s.r0=1;
+  write(0x800FEA98,0x80030008); write(0x800FEA9C,0x83C30004);
+  write(0x800FEAA0,0x2C000002); write(0x800FEAE4,0x4082FFB4);
+  check(wait()==0); // Runnable callback still prevents waiting.
+  ram[0x41000D]=1; check(wait()==700);
+  s.r3=0x80420000; check(wait()==0); s.r3=0x80410000;
+  write(0x80410004,0x80420000); write(0x80420008,2);
+  check(wait()==0); // A different runnable node also prevents waiting.
+  write(0x80410004,0);
+  write(0x800FEAE4,0);check(wait()==0);write(0x800FEAE4,0x4082FFB4);
+  s.external_pending=true;check(wait()==0);s.external_pending=false;
+  s.ai_due=101;check(wait()==1); // Skip only to the next audio device deadline.
   std::puts("idle eligibility, list validation and device deadlines passed");
 }

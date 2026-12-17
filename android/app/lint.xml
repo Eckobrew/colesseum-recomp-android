@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- SDL checks Bluetooth permissions in HIDDeviceManager.initializeBluetooth()
+         before creating BLE controllers. Lint cannot follow that class boundary. -->
+    <issue id="MissingPermission">
+        <ignore path="src/main/java/org/libsdl/app/HIDDeviceBLESteamController.java" />
+        <ignore path="src/main/java/org/libsdl/app/HIDDeviceManager.java" />
+    </issue>
+    <!-- The API29 motion listener is only selected behind an SDK_INT >= 29 guard. -->
+    <issue id="NewApi">
+        <ignore path="src/main/java/org/libsdl/app/SDLControllerManager.java" />
+    </issue>
+    <!-- SDL uses the flagged registerReceiver overload on API33+ and the old
+         overload only on older releases. -->
+    <issue id="UnspecifiedRegisterReceiverFlag">
+        <ignore path="src/main/java/org/libsdl/app/HIDDeviceManager.java" />
+    </issue>
+</lint>

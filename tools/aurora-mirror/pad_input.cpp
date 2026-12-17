@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "touch_overlay.h"
+#endif
 // Port 1 from SDL3, which Aurora's window already runs: Aurora opens gamepads
 // as they connect (its event pump, on the render thread), and this takes its
 // own reference to the first connected one each field, so hot-plugging just
@@ -230,7 +233,15 @@ PadInput pad_input_read(uint64_t field) {
     return p;
   }
   update_gamepad();
-  return g_pad ? read_gamepad() : read_keyboard();
+  PadInput p = g_pad ? read_gamepad() : read_keyboard();
+#ifdef __ANDROID__
+  const PadInput t = touch_overlay_read();
+  p.buttons |= t.buttons;
+  if (t.stick_x != 128 || t.stick_y != 128) { p.stick_x=t.stick_x; p.stick_y=t.stick_y; }
+  if (t.c_x != 128 || t.c_y != 128) { p.c_x=t.c_x; p.c_y=t.c_y; }
+  p.trigger_l=std::max(p.trigger_l,t.trigger_l); p.trigger_r=std::max(p.trigger_r,t.trigger_r);
+#endif
+  return p;
 }
 
 void pad_input_set_deadzone(float deadzone) { g_deadzone = std::clamp(deadzone, 0.0f, 0.9f); }

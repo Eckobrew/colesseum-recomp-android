@@ -1,0 +1,39 @@
+{
+  "upstream": {
+    "repository": "https://github.com/dougchansan/pkmn-colosseum-recomp",
+    "commit": "ac0bc2de32dd6a65fc571506e467f675bb8045c2"
+  },
+  "submodules": {
+    "lib/ModernGekko": "9a5c324babb657868ce9ae0679a43ec09d2b4771",
+    "lib/ModernGekko/vendor/dolphin": "f2376b74bdbe77a8f9c451fe50a1e28de13e1a6d",
+    "lib/ModernGekko/vendor/dolphin/DolRecomp": "1482a38b7d7b596a2e0d3251922ec8b1474051ea",
+    "lib/DolRecomp": "fa0cf619e8d7eb8cba7eaf55267a12caaebb46aa"
+  },
+  "android": {
+    "sdk": 35,
+    "minimum_api": 28,
+    "ndk": "27.2.12479018",
+    "abi": "arm64-v8a",
+    "gradle": "8.11.1",
+    "android_gradle_plugin": "8.7.3",
+    "sdl": "3.4.10",
+    "dawn_release": "v20260618.032059"
+  },
+  "extra_dependencies": {
+    "SoundTouch": {
+      "version": "2.3.3",
+      "commit": "e83424d5928ab8513d2d082779c275765dee31b9",
+      "repository": "https://codeberg.org/soundtouch/soundtouch"
+    },
+    "libjpeg-turbo": {
+      "version": "3.0.4",
+      "commit": "f29eda648547b36aa594c4116c7764a6c8a079b9",
+      "repository": "https://github.com/libjpeg-turbo/libjpeg-turbo"
+    }
+  },
+  "source_hashes": {
+    "android/patches/gxruntime-android.patch": "6119256e9a36dd48778b7272a96d63eea596e269920135131b945d810ac4ebfa",
+    "android/gradle/wrapper/gradle-wrapper.jar": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+  },
+  "game_data_included": false
+}

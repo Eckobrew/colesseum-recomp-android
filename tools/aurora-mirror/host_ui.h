@@ -16,6 +16,7 @@ void host_ui_init(const HostSettings& settings);
 void host_ui_start();
 
 bool host_ui_menu_open();
+bool host_ui_backgrounded();
 void host_ui_set_menu(bool open);
 // The menu's Save settings was chosen since the last call.
 bool host_ui_take_save_request();

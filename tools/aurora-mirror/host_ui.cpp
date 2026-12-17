@@ -2,6 +2,11 @@
 #include "host_ui.h"
 
 #include "audio_out.h"
+#ifdef __ANDROID__
+#include "touch_overlay.h"
+#include "mobile_theme.h"
+#include "android_bridge.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -22,6 +27,7 @@ void aurora_native_request_quit();
 namespace {
 
 std::atomic<bool> g_menu_open{false};
+std::atomic<bool> g_backgrounded{false};
 std::atomic<bool> g_toggle_fullscreen{false};
 std::atomic<bool> g_save_requested{false};
 std::atomic<int> g_saved_state{0};  // 0 none, 1 saved, -1 failed
@@ -51,7 +57,7 @@ bool SDLCALL event_watch(void*, SDL_Event* event) {
   case SDL_EVENT_KEY_DOWN:
     if (event->key.repeat)
       break;
-    if (event->key.scancode == SDL_SCANCODE_ESCAPE)
+    if ((event->key.scancode == SDL_SCANCODE_ESCAPE || event->key.scancode == SDL_SCANCODE_AC_BACK))
       g_menu_open = !g_menu_open;
     else if (event->key.scancode == SDL_SCANCODE_F11 ||
              ((event->key.scancode == SDL_SCANCODE_RETURN || event->key.scancode == SDL_SCANCODE_KP_ENTER) &&
@@ -63,6 +69,17 @@ bool SDLCALL event_watch(void*, SDL_Event* event) {
       g_menu_open = !g_menu_open;
     else if (event->gbutton.button == SDL_GAMEPAD_BUTTON_EAST && g_menu_open)
       g_menu_open = false;  // B backs out of the menu
+    break;
+  case SDL_EVENT_WILL_ENTER_BACKGROUND:
+    g_backgrounded = true;
+    g_menu_open = true;
+    g_save_requested = true;
+    break;
+  case SDL_EVENT_DID_ENTER_FOREGROUND:
+    g_backgrounded = false;
+    break;
+  case SDL_EVENT_QUIT:
+    aurora_native_request_quit();
     break;
   case SDL_EVENT_WINDOW_FOCUS_LOST:
     if (g_pause_on_focus_loss)
@@ -93,24 +110,76 @@ void copy_draw_list(const ImDrawList* list) {
 
 void draw_menu(bool just_opened) {
   ImGuiIO& io = ImGui::GetIO();
+#ifdef __ANDROID__
+  SDL_Window* window = game_window();
+  const float display_scale = window ? SDL_GetWindowDisplayScale(window) : 1.0f;
+  const float scale = std::max(1.0f, display_scale / std::max(1.0f, io.DisplayFramebufferScale.y));
+  const float font_scale = 16.0f * scale / ImGui::GetFontSize();
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f * scale, 16.0f * scale));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * scale, 8.0f * scale));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * scale, 12.0f * scale));
+  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 32.0f * scale);
+  mobile_theme_push(scale);
+#else
   const float scale = std::max(1.0f, io.DisplaySize.y / 600.0f);
+#endif
   ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 150));
   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
                           ImVec2(0.5f, 0.5f));
   if (just_opened)
     ImGui::SetNextWindowFocus();
-  ImGui::Begin("Paused", nullptr,
-               ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
+#ifdef __ANDROID__
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * .98f,
+                                io.DisplaySize.y * .98f), ImGuiCond_Always);
+  flags |= ImGuiWindowFlags_NoTitleBar;
+#else
+  flags |= ImGuiWindowFlags_AlwaysAutoResize;
+#endif
+  ImGui::Begin("Paused", nullptr, flags);
+#ifdef __ANDROID__
+  ImGui::SetWindowFontScale(font_scale);
+  mobile_theme_frame(ImGui::GetWindowPos(), ImGui::GetWindowSize(), scale);
+  mobile_theme_header("PAUSED / SETTINGS", scale);
+  ImGui::Columns(2, "pda-layout", false);
+  ImGui::SetColumnWidth(0, ImGui::GetWindowSize().x*.34f);
+  const float nav_width=ImGui::GetContentRegionAvail().x;
+  if(mobile_theme_action("Resume",nav_width,scale)) g_menu_open=false;
+  mobile_theme_action("Settings",nav_width,scale,true);
+  if(mobile_theme_action("Save settings",nav_width,scale)) {g_saved_state=0;g_save_requested=true;}
+  if(mobile_theme_action("Quit",nav_width,scale)) {g_menu_open=false;aurora_native_request_quit();}
+  if(const int saved=g_saved_state;saved!=0) ImGui::TextUnformatted(saved>0?"Saved":"Could not save");
+  ImGui::NextColumn();
+  const float width = ImGui::GetContentRegionAvail().x;
+#else
   ImGui::SetWindowFontScale(scale);
   const float width = 260.0f * scale;
+#endif
+ #ifndef __ANDROID__
   if (ImGui::Button("Resume", ImVec2(width, 0)))
     g_menu_open = false;
   if (just_opened)
     ImGui::SetItemDefaultFocus();
+ #endif
+#ifndef __ANDROID__
   bool fullscreen = g_fullscreen;
   if (ImGui::Checkbox("Fullscreen  (F11, Alt+Enter)", &fullscreen))
     g_toggle_fullscreen = true;
+#endif
+#ifdef __ANDROID__
+  ImGui::SeparatorText("TOUCH CONTROLS");
+  int touch = touch_overlay_mode(); float alpha = touch_overlay_opacity();
+  ImGui::SetNextItemWidth(width * .65f);
+  bool touch_changed = ImGui::Combo("Touch controls", &touch, "Auto\0On\0Off\0");
+  ImGui::SetNextItemWidth(width * .65f);
+  touch_changed = ImGui::SliderFloat("Touch opacity", &alpha, .15f, 1.f) || touch_changed;
+  if (touch_changed) touch_overlay_configure(touch, alpha);
+  if (!android_bridge_disc_is_bundled() &&
+      ImGui::Button("Change disc image (next launch)", ImVec2(width, 0)))
+    android_bridge_request_iso();
+  ImGui::SeparatorText("SOUND & DISPLAY");
+#endif
   int volume = g_volume;
   ImGui::SetNextItemWidth(width * 0.7f);
   if (ImGui::SliderInt("Volume", &volume, 0, 100, "%d%%")) {
@@ -118,21 +187,36 @@ void draw_menu(bool just_opened) {
     audio_out_set_volume(float(volume) / 100.0f);
   }
   bool focus = g_pause_on_focus_loss;
-  if (ImGui::Checkbox("Pause when the window loses focus", &focus))
+#ifdef __ANDROID__
+  const char* focus_label = "Pause when app loses focus";
+#else
+  const char* focus_label = "Pause when the window loses focus";
+#endif
+  if (ImGui::Checkbox(focus_label, &focus))
     g_pause_on_focus_loss = focus;
   // Hor+ widescreen: 16:9, or the window's own shape (21:9 on an ultrawide).
   int aspect = g_aspect;
   ImGui::SetNextItemWidth(width * 0.7f);
-  if (ImGui::Combo("Aspect ratio", &aspect, "4:3\0" "16:9\0" "Auto (window)\0"))
+#ifdef __ANDROID__
+  const char* aspect_options = "4:3\0" "16:9\0" "Auto (screen)\0";
+#else
+  const char* aspect_options = "4:3\0" "16:9\0" "Auto (window)\0";
+#endif
+  if (ImGui::Combo("Aspect ratio", &aspect, aspect_options))
     g_aspect = aspect;
   int rate = g_frame_rate;
   ImGui::SetNextItemWidth(width * 0.7f);
   if (ImGui::Combo("Frame rate", &rate, "Native\0" "60\0" "120\0" "Display (up to 240)\0"))
     g_frame_rate = rate;
+#ifdef __ANDROID__
+  ImGui::TextDisabled("Game speed stays normal");
+#else
   ImGui::TextDisabled("Guest timing stays 59.94 Hz");
+#endif
   bool hd_text = g_hd_text;
   if (ImGui::Checkbox("HD text", &hd_text))
     g_hd_text = hd_text;
+#ifndef __ANDROID__
   if (ImGui::Button("Save settings", ImVec2(width, 0))) {
     g_saved_state = 0;
     g_save_requested = true;
@@ -145,10 +229,20 @@ void draw_menu(bool just_opened) {
     g_menu_open = false;
     aurora_native_request_quit();
   }
+ #endif
   ImGui::Spacing();
+#ifdef __ANDROID__
+  ImGui::Columns(1);
+  ImGui::TextDisabled("Back: resume");
+#else
   ImGui::TextDisabled("Esc / Back: resume");
+#endif
   copy_draw_list(ImGui::GetWindowDrawList());
   ImGui::End();
+#ifdef __ANDROID__
+  mobile_theme_pop();
+  ImGui::PopStyleVar(4);
+#endif
 }
 
 // Render thread, before each present.
@@ -182,6 +276,10 @@ void overlay_draw(bool imgui_frame) {
       }
     }
   }
+#ifdef __ANDROID__
+  if (imgui_frame) touch_overlay_draw(g_menu_open);
+  if (android_bridge_has_iso()) g_save_requested = true;
+#endif
   g_copy.valid = false;
   const bool open = g_menu_open;
   if (open && imgui_frame)
@@ -256,6 +354,9 @@ void overlay_snap(uint8_t* rgb, uint32_t width, uint32_t height) {
 }  // namespace
 
 void host_ui_init(const HostSettings& settings) {
+#ifdef __ANDROID__
+  touch_overlay_configure(settings.touch_controls, settings.touch_opacity);
+#endif
   g_start_fullscreen = settings.fullscreen;
   g_fullscreen = settings.fullscreen;
   g_window_width = settings.window_width;
@@ -270,14 +371,25 @@ void host_ui_init(const HostSettings& settings) {
   aurora_native_set_overlay(overlay_draw, overlay_snap);
 }
 
-void host_ui_start() { SDL_AddEventWatch(event_watch, nullptr); }
+void host_ui_start() {
+  SDL_AddEventWatch(event_watch, nullptr);
+#ifdef __ANDROID__
+  touch_overlay_init(touch_overlay_mode(), touch_overlay_opacity());
+#endif
+}
 
-bool host_ui_menu_open() { return g_menu_open; }
+bool host_ui_menu_open() { return g_menu_open || g_backgrounded; }
+bool host_ui_backgrounded() { return g_backgrounded; }
 void host_ui_set_menu(bool open) { g_menu_open = open; }
 bool host_ui_take_save_request() { return g_save_requested.exchange(false); }
 void host_ui_saved(bool ok) { g_saved_state = ok ? 1 : -1; }
 
 void host_ui_store(HostSettings* settings) {
+#ifdef __ANDROID__
+  settings->touch_controls=touch_overlay_mode(); settings->touch_opacity=touch_overlay_opacity();
+  const std::string selected = android_bridge_take_iso();
+  if (!selected.empty()) settings->iso = selected;
+#endif
   settings->fullscreen = g_fullscreen;
   settings->window_width = g_window_width;
   settings->window_height = g_window_height;

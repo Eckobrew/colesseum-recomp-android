@@ -1,3 +1,30 @@
+# Colosseum Recomp for Android
+
+Private Android ARM64 port of [dougchansan/pkmn-colosseum-recomp](https://github.com/dougchansan/pkmn-colosseum-recomp).
+Includes touch/gamepad controls, P*DA-style app UI, native THP movie decoding,
+audio buffering/time stretching, and guarded idle-loop performance fixes.
+
+```sh
+git clone https://github.com/Eckobrew/colesseum-recomp-android.git
+cd colesseum-recomp-android
+./scripts/build-android.sh --iso /absolute/path/to/GC6E01.iso --jobs 3
+```
+
+Read [Android setup](android/README.md), [validation and limitations](android/TESTING.md),
+and [dependency pins](android/dependency-pins.json). Build concurrency is bounded
+and large generated-code compilers have memory limits.
+
+This repository contains source, build tools, patches and license notices.
+Supply your own verified USA GC6E01 disc image to build a personal APK. Disc
+images, extracted assets, generated game code/modules, APKs and saves are excluded.
+Original license and copyright notices are retained in [LICENSE](LICENSE) and
+[third-party notices](THIRD_PARTY_NOTICES.md).
+
+The original upstream documentation follows; its desktop release/version
+information describes that upstream project.
+
+---
+
 # Pokemon Colosseum Recomp
 
 <div align="center">
@@ -15,6 +42,9 @@
 A release-focused static recompilation of the USA version of Pokemon
 Colosseum (`GC6E01`) using [DolRecomp](https://github.com/ExpansionPak/DolRecomp)
 and [ModernGekko](https://github.com/ExpansionPak/ModernGekko).
+
+Android ARM64 builds with touch/gamepad controls and optional bundled game data
+are documented in [android/README.md](android/README.md).
 
 The stable player uses the portable C backend at the original 30 FPS. Native
 Hor+ ultrawide, dynamic HD text, and a high-contrast minimap are independent

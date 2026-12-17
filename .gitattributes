@@ -12,3 +12,7 @@ Makefile text eol=lf
 
 # Preserve the upstream notice bytes verified by SOURCES.json on every host.
 /third_party/notices/dawn/* -text
+
+# Preserve additional Android dependency notice bytes and patch context.
+third_party/notices/android/** -text -whitespace
+android/patches/*.patch -whitespace

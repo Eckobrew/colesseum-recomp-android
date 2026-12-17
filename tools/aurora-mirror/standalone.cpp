@@ -32,9 +32,20 @@
 #include "presentation.h"
 #include "idle_wait.h"
 #include "frame_rate.h"
+#include "realtime_pacing.h"
 #include "linux_guest_ram.h"
 
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>
+#include <time.h>
+#include "android_bridge.h"
+#include "graphics_prepare.h"
+#include "thp_video.h"
+#include <aurora/aurora.h>
+#include <aurora/event.h>
+#include <aurora/gfx.h>
+#endif
 
 extern "C" {
 #include "core/cpu.h"
@@ -1348,6 +1359,35 @@ void advance_time(uint64_t cycles) {
 
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_start;
+#ifdef __ANDROID__
+bool g_profile_startup = false;
+uint64_t g_native_movie_frames=0, g_native_movie_declined=0;
+bool g_native_movie_enabled=true;
+bool native_movie_call(CPUState* cpu,uint32_t operation) {
+  if(operation!=0x54485056u || !g_native_movie_enabled)return false;
+  const uint32_t work=uint32_t(cpu->gpr[7]);
+  const bool valid_work=((work&0xe0000000u)==0x80000000u || (work&0xe0000000u)==0xc0000000u)
+      && (work&0x1fffffffu)<g_ram.size();
+  if(!valid_work || !(cpu->hid2&0x10000000u) || !rd32(g_ram.data()+0x47b5b4) ||
+      !decode_guest_thp_video(std::span<uint8_t>(g_ram.data(),g_ram.size()),
+       uint32_t(cpu->gpr[3]),uint32_t(cpu->gpr[4]),uint32_t(cpu->gpr[5]),uint32_t(cpu->gpr[6]))) {
+    if(++g_native_movie_declined<=3)std::printf("movie: native THP declined input; using original decoder\n");
+    return false;
+  }
+  cpu->gpr[3]=0;cpu->pc=cpu->lr;--cpu->downcount;
+  if(++g_native_movie_frames==1)std::printf("movie: native THP decoding active (640x480, original presentation)\n");
+  return true;
+}
+uint64_t g_profile_input_ns=0, g_profile_sleep_ns=0, g_profile_rebase_ns=0;
+uint64_t guest_cpu_ns() {
+  timespec t{}; clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);
+  return uint64_t(t.tv_sec)*1000000000ull+uint64_t(t.tv_nsec);
+}
+uint32_t profile_pipeline_count() {
+  // NDK 27 lacks atomic_ref; match Aurora's AtomicStatRef fallback.
+  return __atomic_load_n(&aurora_get_stats()->createdPipelines, __ATOMIC_RELAXED);
+}
+#endif
 // After the pause menu closes, the pad reads as idle until everything is let
 // go, so the press that closed it does not reach the game.
 bool g_hold_input = false;
@@ -1358,7 +1398,7 @@ Clock::time_point g_resume_time;
 
 // Cocoa video and input sampling belong to main. Scripted runs use the same
 // rendezvous, so they also exercise the physical-input threading path.
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
 std::mutex g_input_mutex;
 std::condition_variable g_input_cv;
 bool g_input_pending = false;
@@ -1368,7 +1408,15 @@ std::atomic<bool> g_close_requested{false};
 #endif
 
 void poll_main_thread() {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+  if (host_ui_backgrounded()) {
+    // No frames are submitted while backgrounded; keep SDL lifecycle events
+    // flowing so surface recreation and application quit still complete.
+    SDL_PumpEvents();
+    SDL_Delay(10);
+  }
+#endif
+#if defined(__APPLE__) || defined(__ANDROID__)
   {
     std::lock_guard lock(g_input_mutex);
     if (g_input_pending) {
@@ -1386,12 +1434,18 @@ void poll_main_thread() {
 }
 
 PadInput read_pad(uint64_t field) {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+  const auto input_begin = g_profile_startup ? Clock::now() : Clock::time_point{};
+#endif
+#if defined(__APPLE__) || defined(__ANDROID__)
   std::unique_lock lock(g_input_mutex);
   g_input_field = field;
   g_input_pending = true;
   aurora_native_wake_main_thread();
   g_input_cv.wait(lock, [] { return !g_input_pending; });
+#ifdef __ANDROID__
+  if(g_profile_startup) g_profile_input_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-input_begin).count();
+#endif
   return g_main_thread_pad;
 #else
   return pad_input_read(field);
@@ -1429,13 +1483,24 @@ void vi_field() {
   sync_device_interrupts();
   ++g_fields;
   // Real time: one field per 1/59.94 s.
-  const auto due = g_start + std::chrono::nanoseconds(g_fields * 1001000000ull / 60ull);
+  auto due = g_start + std::chrono::nanoseconds(g_fields * 1001000000ull / 60ull);
   const auto now = Clock::now();
+  const double lateness = std::chrono::duration<double>(now - due).count();
+  const auto rebased = rebase_late_field(now, due);
+#ifdef __ANDROID__
+  if(g_profile_startup) g_profile_rebase_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(rebased-due).count();
+#endif
+  g_start += rebased - due;
+  due = rebased;
   g_interpolation_catchup = frame_interpolation_catchup(
-      g_interpolation_catchup, std::chrono::duration<double>(now - due).count());
+      g_interpolation_catchup, lateness);
   g_interpolation_catchup_fields += g_interpolation_catchup;
-  if (due > now)
+  if (due > now) {
     std::this_thread::sleep_for(due - now);
+#ifdef __ANDROID__
+    if(g_profile_startup) g_profile_sleep_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-now).count();
+#endif
+  }
   if (g_resume_field && g_fields == g_resume_field + 120) {
     VLOG("standalone: the 120 fields after resuming took %.3f s (2.002 s is real time)\n",
          std::chrono::duration<double>(Clock::now() - g_resume_time).count());
@@ -1464,6 +1529,10 @@ void pause_loop(uint64_t script_repaints) {
   std::fflush(stdout);
   audio_out_pause(true);
   memcard_flush(true);
+#ifdef __ANDROID__
+  aurora_native_sync();
+  colosseum_aurora_flush_pipeline_cache();
+#endif
   uint64_t repaints = 0;
   auto next = paused_at;
   while (!aurora_native_should_quit()) {
@@ -1473,6 +1542,12 @@ void pause_loop(uint64_t script_repaints) {
       break;
     if (host_ui_take_save_request())
       save_settings();
+#ifdef __ANDROID__
+    if (host_ui_backgrounded()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      continue;
+    }
+#endif
     // The EFB was cleared by the frame's closing copy: draw the frame again.
     aurora_native_feed(g_last_frame.data(), uint32_t(g_last_frame.size()));
     aurora_native_repaint();
@@ -1631,6 +1706,9 @@ void init_cpu(uint32_t entry) {
   g_cpu.external_write32 = cb_write32;
   g_cpu.external_pointer = cb_pointer;
   g_cpu.instruction_fallback = cb_fallback;
+#ifdef __ANDROID__
+  g_cpu.host_call = native_movie_call;
+#endif
   g_cpu.spr_read = cb_spr_read;
   g_cpu.spr_write = cb_spr_write;
   g_cpu.cache_control = cb_cache;
@@ -1651,6 +1729,9 @@ namespace {
 bool g_dialogs = false;  // message boxes for problems (no arguments, no STANDALONE_NO_DIALOGS)
 
 bool file_exists(const std::string& path) {
+#ifdef __ANDROID__
+  if (path.starts_with("content://")) return android_bridge_uri_readable(path);
+#endif
   SDL_PathInfo info;
   return !path.empty() && SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
 }
@@ -1665,7 +1746,11 @@ int fail(const std::string& message) {
 // A disc image beside the executable: game.iso, game.gcm, else the first
 // *.iso or *.gcm.
 std::string find_disc_beside_exe() {
+#ifdef __ANDROID__
+  const std::string dir = host_pref_dir();
+#else
   const std::string dir = exe_dir();
+#endif
   for (const char* name : {"game.iso", "game.gcm"})
     if (file_exists(dir + name))
       return dir + name;
@@ -1696,6 +1781,9 @@ void SDLCALL on_disc_chosen(void* user, const char* const* files, int) {
 
 // Explains what is missing and offers a file dialog for the disc image.
 std::string ask_for_disc() {
+#ifdef __ANDROID__
+  return android_bridge_pick_iso();
+#else
   const SDL_MessageBoxButtonData buttons[] = {
       {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Choose disc image..."},
       {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
@@ -1720,6 +1808,7 @@ std::string ask_for_disc() {
   }
   SDL_QuitSubSystem(SDL_INIT_VIDEO);
   return result.path;
+#endif
 }
 
 // Started by double-click (the console is ours alone and nobody reads it):
@@ -1755,9 +1844,46 @@ void log_to_file_if_unattended() {
   std::_Exit(code);
 }
 
+#ifdef __ANDROID__
+bool prepare_android_graphics() {
+  int last_percent = -1;
+  return prepare_graphics_cache(
+      [] { return colosseum_aurora_pending_pipelines(); },
+      [] {
+        const AuroraEvent* event = aurora_update();
+        for (; event && event->type != AURORA_NONE; ++event)
+          if (event->type == AURORA_EXIT) return false;
+        return !aurora_native_should_quit();
+      },
+      [&](uint32_t completed, uint32_t total) {
+        const int percent = total ? int(uint64_t(completed) * 100 / total) : 100;
+        if (percent != last_percent) {
+          android_bridge_startup_progress("Preparing graphics", percent);
+          last_percent = percent;
+        }
+      },
+      [] { SDL_Delay(10); });
+}
+#endif
+
 }  // namespace
 
 static int standalone_main(int argc, char** argv) {
+#ifdef __ANDROID__
+  // Keep the render/event thread available so the guest can flush saves and
+  // enter the pause loop before Android suspends or destroys its surface.
+  SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+  android_bridge_init_logging();
+  // Check the packaged module before asking for a large disc image.
+  void* packaged = dlopen("libgGC6E01_recomp.so", RTLD_NOW | RTLD_LOCAL);
+  if (!packaged) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pokemon Colosseum",
+      "Game module missing. Build your personal APK with scripts/build-android.sh --iso /path/to/GC6E01.iso", nullptr);
+    return 1;
+  }
+  dlclose(packaged);
+#endif
   std::vector<std::string> positional;
   bool verbose_flag = false;
   for (int i = 1; i < argc; ++i) {
@@ -1777,6 +1903,10 @@ static int standalone_main(int argc, char** argv) {
   g_dialogs = player && !(no_dialogs && *no_dialogs && std::strcmp(no_dialogs, "0") != 0);
   HostSettings& settings = g_settings;
   host_settings_load(&settings);
+#ifdef __ANDROID__
+  g_profile_startup = std::getenv("STANDALONE_PROFILE_STARTUP") != nullptr;
+  g_native_movie_enabled = !(std::getenv("STANDALONE_NATIVE_THP") && std::strcmp(std::getenv("STANDALONE_NATIVE_THP"),"0")==0);
+#endif
   const char* verbose_env = std::getenv("STANDALONE_VERBOSE");
   g_verbose = verbose_flag || (verbose_env && *verbose_env ? std::strcmp(verbose_env, "0") != 0 : settings.verbose);
   if (player)
@@ -1785,6 +1915,12 @@ static int standalone_main(int argc, char** argv) {
 
   // The disc image: the argument, the settings, beside the executable, or asked for.
   std::string iso = positional.size() >= 1 ? positional[0] : std::string();
+#ifdef __ANDROID__
+  if (iso.empty()) {
+    iso = android_bridge_prepare_bundled_disc();
+    if (iso.starts_with("error:")) return fail(iso.substr(6));
+  }
+#endif
   if (iso.empty() && file_exists(settings.iso))
     iso = settings.iso;
   if (iso.empty())
@@ -1808,6 +1944,9 @@ static int standalone_main(int argc, char** argv) {
     module_path = settings.module;
 #if defined(_WIN32)
   const std::string module_name = "gGC6E01_recomp.dll";
+#elif defined(__ANDROID__)
+  module_path = "libgGC6E01_recomp.so";
+  const std::string module_name = module_path;
 #elif defined(__APPLE__)
   const std::string module_name = "gGC6E01_recomp.dylib";
 #else
@@ -1862,7 +2001,11 @@ static int standalone_main(int argc, char** argv) {
   audio_out_init(settings.audio);
   audio_out_set_volume(float(settings.volume) / 100.0f);
 
+#ifdef __ANDROID__
+  aurora_native_set_verbose(g_verbose || g_profile_startup);
+#else
   aurora_native_set_verbose(g_verbose);
+#endif
   aurora_native_configure(unsigned(settings.window_width), unsigned(settings.window_height), settings.vsync);
   host_ui_init(settings);
   aurora_native_configure_texture_pack(settings.texture_pack.c_str());
@@ -1873,21 +2016,43 @@ static int standalone_main(int argc, char** argv) {
   native_text_set_guest_ram(g_ram.data(), kRamSize);
   native_text_set_enabled(settings.hd_text);
   aurora_native_set_text_rasterizer(native_text_rasterize);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
   aurora_native_use_main_thread_renderer();
+#endif
+#ifdef __ANDROID__
+  android_bridge_startup_progress("Preparing graphics for this device...", -1);
 #endif
   if (!aurora_native_init(g_ram.data(), kRamSize))
     return fail("the renderer did not start (no usable GPU device?)");
   host_ui_start();
+#ifdef __ANDROID__
+  if (!prepare_android_graphics()) {
+    audio_out_shutdown();
+    aurora_native_shutdown();
+    colosseum_aurora_flush_pipeline_cache();
+    end_process(0);
+  }
+  android_bridge_finish_startup();
+#endif
 
   auto run_guest = [&] {
   g_start = Clock::now();
+#ifdef __ANDROID__
+  auto mobile_report_time = Clock::now();
+  uint64_t mobile_report_fields = 0;
+  auto profile_report_time=Clock::now();
+  uint64_t profile_report_cpu=guest_cpu_ns(), profile_fields=0, profile_input=0, profile_sleep=0,
+    profile_rebase=0, profile_dispatches=0, profile_idle=0, profile_cycles=0;
+  uint32_t profile_pipelines=profile_pipeline_count();
+  if(g_profile_startup) std::printf("startup-profile: begin, %u graphics pipelines already prepared\n",profile_pipelines);
+#endif
 #if defined(__linux__) && defined(__x86_64__)
   VLOG("standalone: Linux logical memory view %s\n", g_ram.fastmem_view() ? "reserved" : "unavailable (checked fallback)");
 #endif
   std::vector<std::pair<uint32_t, uint32_t>> samples;  // (pc, count), STANDALONE_SAMPLE
   uint64_t dispatches = 0, exceptions = 0, last_report_fields = 0;
   uint64_t idle_waits = 0, idle_cycles_waited = 0;
+
   const bool idle_wait_enabled = !(std::getenv("STANDALONE_IDLE_WAIT") &&
                                   std::strcmp(std::getenv("STANDALONE_IDLE_WAIT"), "0") == 0);
   const uint64_t limit_fields = std::getenv("STANDALONE_FIELDS") ? std::strtoull(std::getenv("STANDALONE_FIELDS"), nullptr, 0) : 0;
@@ -1946,7 +2111,7 @@ static int standalone_main(int argc, char** argv) {
     }
     g_cpu.downcount = 0;
     uint64_t idle_cycles = 0;
-    if (idle_wait_enabled && g_cpu.pc == 0x800FEB9C) {
+    if (idle_wait_enabled && (g_cpu.pc == 0x800FEB9C || g_cpu.pc == 0x800FEA98)) {
       // AX can post immediate mail; service it before proving the idle state.
       ax_update();
       idle_cycles = background_idle_cycles(g_ram.data(), g_ram.size(),
@@ -2008,11 +2173,42 @@ static int standalone_main(int argc, char** argv) {
     if (g_cycles >= g_next_field) {
       g_next_field += kCyclesPerField;
       vi_field();
+#ifdef __ANDROID__
+      if(g_profile_startup && g_fields-profile_fields >= (g_fields<=300?30u:60u)) {
+        const auto current=Clock::now(); const auto cpu=guest_cpu_ns();
+        const double count=double(g_fields-profile_fields);
+        const uint32_t pipelines=profile_pipeline_count();
+        std::printf("startup-profile: field %llu, wall %.2f ms/field, guest CPU %.2f, input wait %.2f, pacing sleep %.2f, rebased %.2f; dispatches %llu, idle %.1f%%, pipelines pending %u, new pipelines %u\n",
+          (unsigned long long)g_fields,std::chrono::duration<double,std::milli>(current-profile_report_time).count()/count,
+          double(cpu-profile_report_cpu)/1e6/count,double(g_profile_input_ns-profile_input)/1e6/count,
+          double(g_profile_sleep_ns-profile_sleep)/1e6/count,double(g_profile_rebase_ns-profile_rebase)/1e6/count,
+          (unsigned long long)(dispatches-profile_dispatches),
+          g_cycles>profile_cycles?100.0*double(idle_cycles_waited-profile_idle)/double(g_cycles-profile_cycles):0.0,
+          colosseum_aurora_pending_pipelines(),pipelines-profile_pipelines);
+        profile_report_time=current;profile_report_cpu=cpu;profile_fields=g_fields;
+        profile_input=g_profile_input_ns;profile_sleep=g_profile_sleep_ns;profile_rebase=g_profile_rebase_ns;
+        profile_dispatches=dispatches;profile_idle=idle_cycles_waited;profile_cycles=g_cycles;
+        profile_pipelines=pipelines;
+      }
+      if (g_fields - mobile_report_fields >= 300) {
+        const auto report_now = Clock::now();
+        const double elapsed = std::chrono::duration<double>(report_now - mobile_report_time).count();
+        std::printf("performance: %.1f fields/s (target 59.94), audio %d ms, %llu starvations, %llu dropped frames; idle waits %llu (%.1f%% guest cycles)\n",
+          double(g_fields-mobile_report_fields)/elapsed, audio_out_queued_ms(),
+          (unsigned long long)audio_out_refills(), (unsigned long long)audio_out_frames_dropped(),
+          (unsigned long long)idle_waits, g_cycles ? 100.0*double(idle_cycles_waited)/double(g_cycles) : 0.0);
+        mobile_report_time = report_now; mobile_report_fields = g_fields;
+      }
+#endif
+#ifdef __ANDROID__
+      if(g_profile_startup && g_fields%60==0) std::printf("movie-profile: native frames %llu, fallback %llu\n",
+        (unsigned long long)g_native_movie_frames,(unsigned long long)g_native_movie_declined);
+#endif
       const PadScriptAction action = pad_input_script_action(g_fields);
       if (action.quit)
         aurora_native_request_quit();
       if (action.close) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
         g_close_requested = true;
         aurora_native_wake_main_thread();
 #else
@@ -2023,8 +2219,12 @@ static int standalone_main(int argc, char** argv) {
       }
       if (action.menu_repaints)
         host_ui_set_menu(true);
-      if (host_ui_menu_open() && !aurora_native_should_quit())
+      if (host_ui_menu_open() && !aurora_native_should_quit()) {
         pause_loop(action.menu_repaints);
+#ifdef __ANDROID__
+        mobile_report_time = Clock::now(); mobile_report_fields = g_fields;
+#endif
+      }
       if (g_verbose && g_fields - last_report_fields >= 60) {
         last_report_fields = g_fields;
         std::printf("standalone: %llu fields, %llu frames, %llu draw-dones, pc 0x%08X, %llu dispatches, "
@@ -2070,6 +2270,9 @@ static int standalone_main(int argc, char** argv) {
                                 &run_guest, poll_main_thread);
   audio_out_shutdown();
   aurora_native_shutdown();
+#ifdef __ANDROID__
+  colosseum_aurora_flush_pipeline_cache();
+#endif
   VLOG("standalone: exit 0\n");
   end_process(0);
 }

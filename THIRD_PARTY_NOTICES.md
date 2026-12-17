@@ -48,6 +48,33 @@ used to build it, this notice, the applicable licenses, and build instructions.
 Pointing only to a moving default branch is insufficient for a reproducible
 source offer.
 
+## Android port dependencies
+
+The Android port retains the upstream GPL-3.0-or-later project license. Its
+runtime changes are supplied as `android/patches/gxruntime-android.patch`
+against the pinned public submodules; locally modified submodule commits are
+not required. Exact revisions and source hashes are recorded in
+`android/dependency-pins.json`.
+
+- Aurora: MIT license; copyright notices retained in the upstream source and
+  `third_party/notices/android/Aurora/LICENSE`.
+- SDL 3.4.10: zlib license; see `third_party/notices/android/SDL3/LICENSE.txt`.
+- SoundTouch 2.3.3: copyright Olli Parviainen and contributors, LGPL 2.1;
+  see `third_party/notices/android/SoundTouch/COPYING.TXT`.
+- libjpeg-turbo 3.0.4: the libjpeg-turbo, Independent JPEG Group and applicable
+  component notices/licenses; see `third_party/notices/android/libjpeg-turbo/`.
+  It is fetched from its pinned upstream source and built statically.
+- Gradle 8.11.1 wrapper: Apache License 2.0 and applicable notices; see
+  `third_party/notices/android/Gradle/`. The wrapper JAR is the only checked-in
+  build-tool binary. The Gradle distribution and Android SDK/NDK are fetched or
+  installed separately rather than copied into this repository.
+- Dawn and its dependencies retain their upstream notices, including the
+  existing `third_party/notices/dawn/` directory and notices in fetched sources.
+
+No third-party source license in this section grants rights to Nintendo game
+data. The personal APK, disc, extracted assets, generated game code/module,
+memory cards and captured game images remain excluded from version control.
+
 ## Optional community assets
 
 The community HD texture pack for Pokemon Colosseum is the work of **Sephie**

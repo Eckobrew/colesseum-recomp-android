@@ -73,6 +73,11 @@ std::string default_font_path() {
 #ifdef _WIN32
   const std::string windir = dol_utf8::environment("WINDIR");
   return (windir.empty() ? std::string("C:\\Windows") : windir) + "\\Fonts\\msgothic.ttc";
+#elif defined(__ANDROID__)
+  for (const char* path : {"/system/fonts/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansJP-Regular.otf", "/system/fonts/Roboto-Regular.ttf"}) {
+    if (FILE* f = std::fopen(path, "rb")) { std::fclose(f); return path; }
+  }
+  return {};
 #else
   return {};
 #endif

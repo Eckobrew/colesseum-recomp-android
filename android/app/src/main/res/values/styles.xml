@@ -1,0 +1,19 @@
+<resources>
+    <style name="Theme.Colosseum" parent="android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">@color/colosseum_lime</item>
+        <item name="android:windowBackground">@color/colosseum_ink</item>
+        <item name="android:statusBarColor">@color/colosseum_ink</item>
+        <item name="android:navigationBarColor">@color/colosseum_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:alertDialogTheme">@style/Theme.Colosseum.Dialog</item>
+    </style>
+    <style name="Theme.Colosseum.Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/colosseum_lime</item>
+        <item name="android:windowBackground">@drawable/pda_dialog_background</item>
+        <item name="android:textColorPrimary">#E3F0E1</item>
+        <item name="android:textColorSecondary">#B6CDB7</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+</resources>

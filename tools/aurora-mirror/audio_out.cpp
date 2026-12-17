@@ -8,6 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#if defined(__ANDROID__) || defined(COLOSSEUM_MOBILE_AUDIO_TEST)
+#include "audio_tempo.h"
+#endif
 
 namespace {
 
@@ -26,7 +29,17 @@ bool g_gain_from_env = false;
 // Latency: the device starts once kStartMs is queued, and the queue is
 // steered toward kTargetMs; past kCapMs new samples are dropped (the emulation
 // ran ahead of the device). Samples go out kFlushMs at a time.
+#if defined(__ANDROID__) || defined(COLOSSEUM_MOBILE_AUDIO_TEST)
+// Mobile scheduling and shader compilation need more headroom than desktop.
+constexpr uint32_t kStartMs = 180, kTargetMs = 180, kCapMs = 350, kFlushMs = 5;
+#else
 constexpr uint32_t kStartMs = 40, kTargetMs = 60, kCapMs = 150, kFlushMs = 5;
+#endif
+uint64_t g_refills = 0;
+#if defined(__ANDROID__) || defined(COLOSSEUM_MOBILE_AUDIO_TEST)
+AudioTempo g_tempo;
+bool g_starving = false;
+#endif
 
 void put_le(uint8_t* p, uint32_t v, int bytes) {
   for (int i = 0; i < bytes; ++i)
@@ -82,11 +95,27 @@ void flush() {
     }
     const int bytes_per_ms = int(rate * 4 / 1000);
     const int queued = SDL_GetAudioStreamQueued(g_stream);
+
+#if defined(__ANDROID__) || defined(COLOSSEUM_MOBILE_AUDIO_TEST)
+    const bool starving = g_stream_started && queued < bytes_per_ms * int(kFlushMs);
+    if(starving && !g_starving) {
+      ++g_refills;
+      if(g_refills<=3 || g_refills%30==0)
+        std::printf("audio: starvation event %llu (continuous playback)\n",(unsigned long long)g_refills);
+    }
+    g_starving=starving;
+    const auto stretched=g_tempo.push(g_buffer,rate,float(queued)/bytes_per_ms);
+    const auto* playback=stretched.data();
+    const int playback_bytes=int(stretched.size()*sizeof(int16_t));
+#else
+    const auto* playback=g_buffer.data();
+    const int playback_bytes=bytes;
+#endif
     if (queued > bytes_per_ms * int(kCapMs)) {
       g_dropped += uint64_t(bytes / 4);
     } else {
-      SDL_PutAudioStreamData(g_stream, g_buffer.data(), bytes);
-      if (!g_stream_started && queued + bytes >= bytes_per_ms * int(kStartMs)) {
+      SDL_PutAudioStreamData(g_stream, playback, playback_bytes);
+      if (!g_stream_started && queued + playback_bytes >= bytes_per_ms * int(kStartMs)) {
         SDL_ResumeAudioStreamDevice(g_stream);
         g_stream_started = true;
       }
@@ -94,9 +123,11 @@ void flush() {
       // its own: play up to 0.5% fast or slow to hold the queue near
       // kTargetMs, so it neither creeps into the cap nor runs dry.
       if (g_stream_started) {
+#if !defined(__ANDROID__) && !defined(COLOSSEUM_MOBILE_AUDIO_TEST)
         const int target = bytes_per_ms * int(kTargetMs);
         const float error = float(queued + bytes - target) / float(target);
         SDL_SetAudioStreamFrequencyRatio(g_stream, 1.0f + 0.005f * std::clamp(error, -1.0f, 1.0f));
+#endif
       }
     }
   }
@@ -116,6 +147,11 @@ void audio_out_init(bool enabled) {
     enabled = std::strcmp(enable, "0") != 0;
   if (!enabled)
     return;
+#ifdef __ANDROID__
+  // Ask AAudio for a larger callback/buffer capacity as well as buffering
+  // guest samples. This gives the Android mixer more scheduling headroom.
+  SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "2048");
+#endif
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
     std::printf("audio: SDL audio unavailable: %s\n", SDL_GetError());
     return;
@@ -133,6 +169,10 @@ void audio_out_init(bool enabled) {
   }
   SDL_SetAudioStreamGain(g_stream, g_gain);
   std::printf("audio: output on %s\n", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(g_stream)));
+  SDL_AudioSpec output{}; int frames = 0;
+  if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(g_stream), &output, &frames))
+    std::printf("audio: %s device %d Hz, %d frames/callback; startup %u ms, target %u ms\n",
+      SDL_GetCurrentAudioDriver(), output.freq, frames, kStartMs, kTargetMs);
 }
 
 void audio_out_push(const uint8_t* be_rl, size_t frames, uint32_t rate) {
@@ -151,6 +191,7 @@ void audio_out_push(const uint8_t* be_rl, size_t frames, uint32_t rate) {
 
 uint64_t audio_out_frames_pushed() { return g_pushed; }
 uint64_t audio_out_frames_dropped() { return g_dropped; }
+uint64_t audio_out_refills() { return g_refills; }
 int audio_out_queued_ms() {
   return g_stream && g_stream_rate ? int(SDL_GetAudioStreamQueued(g_stream) * 1000ll / (g_stream_rate * 4)) : -1;
 }
@@ -164,14 +205,20 @@ void audio_out_set_volume(float gain) {
 }
 
 void audio_out_pause(bool paused) {
-  if (!g_stream || !g_stream_started)
-    return;
+  if (!g_stream) return;
   if (paused) {
     flush();
     SDL_PauseAudioStreamDevice(g_stream);
-  } else {
-    SDL_ResumeAudioStreamDevice(g_stream);
+    SDL_ClearAudioStream(g_stream);
+    SDL_SetAudioStreamFrequencyRatio(g_stream, 1.0f);
+    g_stream_started = false;
+#if defined(__ANDROID__) || defined(COLOSSEUM_MOBILE_AUDIO_TEST)
+    if(g_stream_rate) g_tempo.reset(g_stream_rate);
+    g_starving=false;
+#endif
   }
+  // Resume by producing fresh samples into the normal startup cushion.
+
 }
 
 void audio_out_shutdown() {

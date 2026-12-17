@@ -16,10 +16,10 @@ void audio_out_init(bool enabled = true);
 void audio_out_push(const uint8_t* be_rl, size_t frames, uint32_t rate);
 uint64_t audio_out_frames_pushed();
 uint64_t audio_out_frames_dropped();
+uint64_t audio_out_refills();
 int audio_out_queued_ms();  // what the output stream holds; -1 without one
 // Output gain, 0..1 (STANDALONE_AUDIO_VOLUME, when set, wins at init).
 void audio_out_set_volume(float gain);
-// Paused, the device stops playing and keeps what it holds; resumed, it
-// carries on from there.
+// Pause clears stale samples; resume builds a fresh startup buffer.
 void audio_out_pause(bool paused);
 void audio_out_shutdown();

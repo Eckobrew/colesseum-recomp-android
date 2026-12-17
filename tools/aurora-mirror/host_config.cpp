@@ -1,12 +1,17 @@
 // colosseum-standalone's settings file (see host_config.h).
 #include "gxruntime/utf8_file.h"
 #include "host_config.h"
+#ifdef __ANDROID__
+#include "android_bridge.h"
+#endif
 
 #include <SDL3/SDL.h>
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -36,6 +41,10 @@ const std::string& host_pref_dir() {
       path = pref;
       SDL_free(pref);
     }
+#ifdef __ANDROID__
+    const std::string external = android_bridge_external_files_dir();
+    if (!external.empty() && dol_utf8::environment("STANDALONE_PREF_DIR").empty()) path = external + "/";
+#endif
     return path;
   }();
   return dir;
@@ -60,6 +69,8 @@ bool host_settings_load(HostSettings* s) {
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
       value = value.substr(1, value.size() - 2);
     if (key == "iso") s->iso = value;
+    else if (key == "touch_controls") s->touch_controls = value == "on" ? 1 : value == "off" ? 2 : 0;
+    else if (key == "touch_opacity") s->touch_opacity = float(std::atof(value.c_str()));
     else if (key == "module") s->module = value;
     else if (key == "memcard") s->memcard = value;
     else if (key == "fullscreen") s->fullscreen = parse_bool(value);
@@ -86,6 +97,8 @@ bool host_settings_load(HostSettings* s) {
     s->aspect = "auto";
   if (s->frame_rate != "native" && s->frame_rate != "60" && s->frame_rate != "120" && s->frame_rate != "display")
     s->frame_rate = "native";
+  if (!std::isfinite(s->touch_opacity)) s->touch_opacity = .55f;
+  s->touch_opacity = std::clamp(s->touch_opacity, .15f, 1.f);
   if (s->volume < 0) s->volume = 0;
   if (s->volume > 100) s->volume = 100;
   return true;
@@ -130,6 +143,7 @@ bool host_settings_save(const HostSettings& s) {
                s.iso.c_str(), s.module.c_str(), s.memcard.c_str(), s.fullscreen, s.window_width, s.window_height,
                s.vsync, s.audio, s.volume, s.deadzone, s.pause_on_focus_loss, s.verbose, s.aspect.c_str(),
                s.hd_text, s.frame_rate.c_str(), s.texture_pack.c_str());
+  std::fprintf(f, "touch_controls = %s\ntouch_opacity = %.2f\n", s.touch_controls == 1 ? "on" : s.touch_controls == 2 ? "off" : "auto", s.touch_opacity);
   const bool ok = std::fclose(f) == 0;
   if (!ok || !SDL_RenamePath(temp.c_str(), path.c_str())) {
     std::fprintf(stderr, "settings: cannot write %s\n", path.c_str());

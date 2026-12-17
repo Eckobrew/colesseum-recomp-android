@@ -10,6 +10,8 @@ struct HostSettings {
   std::string iso;      // disc image (ISO/GCM)
   std::string module;   // gGC6E01_recomp module; empty: next to the exe or in settings folder
   std::string memcard;  // slot A image; empty: MemoryCardA.USA.raw in the settings folder
+  int touch_controls = 0; // 0 auto, 1 on, 2 off
+  float touch_opacity = 0.55f;
   bool fullscreen = false;
   int window_width = 1280, window_height = 960;
   bool vsync = false;
