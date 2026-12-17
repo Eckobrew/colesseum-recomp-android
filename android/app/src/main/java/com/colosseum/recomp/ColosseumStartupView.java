@@ -38,7 +38,7 @@ public final class ColosseumStartupView extends View {
         c.drawText(value,x,y,ink);
     }
     private void frame(Canvas c,float x,float y,float w,float h,float s) {
-        float cut=12*s;
+        float cut=Math.min(12*s,h*.4f);
         Path p=new Path();p.moveTo(x+cut,y);p.lineTo(x+w-cut,y);p.lineTo(x+w,y+cut);
         p.lineTo(x+w,y+h-cut);p.lineTo(x+w-cut,y+h);p.lineTo(x+cut,y+h);p.lineTo(x,y+h-cut);
         p.lineTo(x,y+cut);p.close();
