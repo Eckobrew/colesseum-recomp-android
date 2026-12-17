@@ -1,3 +1,19 @@
+diff --git a/GXRuntime/backends/aurora/aurora_graphics.cpp b/GXRuntime/backends/aurora/aurora_graphics.cpp
+index c17c88a..4078dd0 100644
+--- a/GXRuntime/backends/aurora/aurora_graphics.cpp
++++ b/GXRuntime/backends/aurora/aurora_graphics.cpp
+@@ -228,8 +228,9 @@ void core_marker_observer(std::uint32_t reg, std::uint32_t value, void*) {
+         g_text_atlas = 0;
+         return;
+     }
+-    if (g_text_atlas != 0u && g_text_atlas != glyph.atlas)
+-        aurora::gfx::gxcore::drop_host_texture(g_text_atlas);
++    // The game alternates two glyph atlases. Keep both: a typed message
++    // can reuse earlier glyphs without issuing another copy report.
++    // Dropping the previous atlas leaves those earlier characters blank.
+     g_text_atlas = glyph.atlas;
+     aurora::gfx::gxcore::write_host_texture(glyph.atlas, 512u * scale, 512u * scale, glyph.x, glyph.y,
+                                             glyph.width, glyph.height, glyph.rgba);
 diff --git a/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp b/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp
 index 80548c3..9d491ca 100644
 --- a/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp

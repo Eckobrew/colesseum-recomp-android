@@ -264,7 +264,7 @@ uint64_t glyph_key(const Glyph& glyph) {
          uint8_t(glyph.y_offset);
 }
 
-void rasterize(const Glyph& glyph, uint32_t scale, std::vector<uint8_t>* rgba, uint32_t* width, uint32_t* height) {
+void rasterize(const Glyph& glyph, uint32_t scale, std::vector<uint8_t>* rgba, uint32_t* width, uint32_t* height, bool host_font) {
   const Rect r = cleared_rect(glyph);
   *width = uint32_t(r.x1 - r.x0) * scale;
   *height = uint32_t(r.y1 - r.y0) * scale;
@@ -273,7 +273,7 @@ void rasterize(const Glyph& glyph, uint32_t scale, std::vector<uint8_t>* rgba, u
   const int by0 = (glyph.y - r.y0) * int(scale);
   const int bw = glyph.w * int(scale);
   const int bh = glyph.h * int(scale);
-  if (glyph.font == 5 || is_game_symbol(glyph) || !draw_font_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh))
+  if (!host_font || glyph.font == 5 || is_game_symbol(glyph) || !draw_font_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh))
     draw_game_glyph(glyph, scale, rgba, *width, bx0, by0, bw, bh);
   if(glyph.font==5)menu_font_style(*rgba,*width,*height,scale);
 }
@@ -324,7 +324,9 @@ bool native_text_rasterize(const u32 words[5], u32 scale, AuroraTextGlyph* out) 
   const Glyph glyph = decode(words);
   // Menu styling works even when an Android substitute font is unavailable
   // or HD dialogue text is disabled. It uses the actual game bitmap glyphs.
-  if (glyph.font != 5 && (!g_enabled || !font_ready()))return false;
+  // Every glyph shares the same atlas. Returning false for an ordinary
+  // glyph would replace/drop that atlas and erase neighboring styled text.
+  const bool host_font=glyph.font!=5&&g_enabled&&font_ready();
   const Rect r = cleared_rect(glyph);
   const int x0 = std::max(r.x0, 0), y0 = std::max(r.y0, 0);
   const int x1 = std::min(r.x1, 512), y1 = std::min(r.y1, 512);
@@ -343,13 +345,13 @@ bool native_text_rasterize(const u32 words[5], u32 scale, AuroraTextGlyph* out) 
     cache_scale = scale;
   }
   // The clip depends on the slot, not just the image.
-  const uint64_t key = glyph_key(glyph) ^ (uint64_t(x0 - r.x0) << 6) ^ (uint64_t(y0 - r.y0) << 4) ^
+  const uint64_t key = glyph_key(glyph) ^ (uint64_t(host_font)<<63) ^ (uint64_t(x0 - r.x0) << 6) ^ (uint64_t(y0 - r.y0) << 4) ^
                        (uint64_t(r.x1 - x1) << 2) ^ uint64_t(r.y1 - y1);
   Image& image = cache[key];
   if (image.rgba.empty()) {
     std::vector<uint8_t> full;
     uint32_t width = 0, height = 0;
-    rasterize(glyph, scale, &full, &width, &height);
+    rasterize(glyph, scale, &full, &width, &height, host_font);
     image.width = uint32_t(x1 - x0) * scale;
     image.height = uint32_t(y1 - y0) * scale;
     image.rgba.resize(size_t(image.width) * image.height * 4);

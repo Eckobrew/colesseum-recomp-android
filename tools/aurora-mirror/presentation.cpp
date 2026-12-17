@@ -365,7 +365,9 @@ void presentation_field(uint8_t* ram, uint32_t ram_size, AspectSetting setting, 
   // over that stale value is a complete menu, not a field overlay; only a
   // fresh 0x18 inside it (or a menu that opens over one) is.
   if (menu_active && !g.menu_was_active) {
-    g.start_menu_session = rd16(kActiveUiMessageId) == kStartMenuMessage;
+    const uint32_t window_id = rd32(0x80404AD0);
+    g.start_menu_session = rd16(kActiveUiMessageId) == kStartMenuMessage ||
+                           window_id == 0x41 || window_id == 0x109 || window_id == 0x700;
     g.stale_field_overlay = field_overlay_mode == 0x18 && g.start_menu_session;
   }
   if (field_overlay_mode != 0x18)

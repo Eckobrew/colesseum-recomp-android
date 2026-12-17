@@ -18,6 +18,9 @@ private:
   uint32_t base=0;
   bool installed=false;
   bool pending_exit=false;
+  enum class Modal { TitleExit, FieldExit, Settings };
+  Modal pending_kind=Modal::TitleExit;
+  bool field_installed=false;
   uint32_t pending_menu=0;
   int page=0,selected=0,scroll=0;
   bool release_gate=false;
@@ -25,6 +28,7 @@ private:
     uint32_t gpr[32]; double fpr[32],ps1[32];
     uint32_t lr,ctr,cr,xer,fpscr,stack;
     int step=0; bool accepted=false;
+    int answer=-1; uint32_t stack_arg=0; Modal kind=Modal::TitleExit;
   };
   std::optional<Continuation> confirmation;
   CPUState* cpu=nullptr;
@@ -34,6 +38,9 @@ private:
   void text(unsigned slot,const char* value);
   void install();
   void refresh();
+  void install_field();
+  void refresh_field();
+  void change_setting(int index,int direction);
   bool tick();
   bool confirm_exit();
   bool ret(uint32_t value=0);
