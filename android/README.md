@@ -132,7 +132,7 @@ so this preparation does not promise to eliminate every first-encounter hitch.
 ## Verification
 
 ```sh
-cmake --build build/host-tools --target colosseum-host-tests colosseum-pad-tests colosseum-idle-tests colosseum-path-tests colosseum-ram-tests colosseum-touch-tests colosseum-lifecycle-tests colosseum-graphics-prepare-tests -j2
+cmake --build build/host-tools --target colosseum-host-tests colosseum-pad-tests colosseum-idle-tests colosseum-path-tests colosseum-ram-tests colosseum-touch-tests colosseum-lifecycle-tests colosseum-graphics-prepare-tests colosseum-pacing-tests colosseum-audio-tests colosseum-cache-tests colosseum-thp-tests colosseum-pipe-log-tests -j3
 ctest --test-dir build/host-tools --output-on-failure -R '^standalone-'
 python3 scripts/smoke-android-module.py
 python3 scripts/verify-android.py android/app/build/outputs/apk/debug/app-debug.apk
@@ -157,3 +157,34 @@ run for timing comparisons. These flags do not edit persistent settings and
 are ignored by release APKs. Preserve an existing play session before profiling.
 `--ez profile_original_movies true` keeps the original guest movie decoder for a
 same-binary comparison. Normal launches always use native decoding when supported.
+
+### Personal launcher artwork
+
+The source tree contains an original P★DA fallback icon. A personal build can use
+an unmodified Pokémon Colosseum title logo by placing it at
+`local_assets/branding/colosseum-logo.png`. Gradle stages that optional file into
+ignored generated resources, inside an original metal backplate. The artwork is
+not downloaded by the build, included in Git, or licensed by this project.
+Remove the local PNG to return to the source-only icon. The artwork used in the
+owner's personal build came from https://www.steamgriddb.com/logo/76500.
+
+### Presentation and app menus
+
+The app-owned preparation and pause screens follow Colosseum's P★DA layout:
+scanline LCD, gunmetal casing, white menu text, green cursors and framed settings.
+Reference: https://blisy.net/gc/images/snaglist.png (reference only; not bundled).
+Display, Sound and Controls have separate pages. Tap a row, or focus it with a
+controller and press A, to cycle a value. Changes are saved while paused.
+
+Gameplay widescreen widens the 3D view. The separate Movies option defaults to
+Original (4:3). Stretch to screen displays the entire prerecorded frame across
+the display without cropping; this changes its proportions. It does not widen
+the movie's camera view or alter the native decoder's source resolution.
+
+### Android shutdown logging
+
+The pipe log reader uses descriptor reads, not a blocking stdio input stream.
+This avoids the Android libc FILE-lock deadlock with global stdio flushes at
+exit. Saves and pipeline writes are completed before the process exits. A host
+regression test covers flushing while the log pipe is idle, fragmented/long
+messages, and EOF; the same test can be cross-compiled for Android libc.

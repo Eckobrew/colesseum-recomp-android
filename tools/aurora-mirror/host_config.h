@@ -25,6 +25,7 @@ struct HostSettings {
   std::string aspect = "auto";
   std::string frame_rate = "native";  // native, 60, 120, display (up to 240 Hz)
   std::string texture_pack;  // optional replacement-texture directory
+  bool stretch_movies = false; // optional full-frame stretch, never a crop
   bool hd_text = true;  // Colosseum's text from a host font (native_text.h)
 };
 

@@ -1,4 +1,5 @@
 #include "android_bridge.h"
+#include "pipe_log_reader.h"
 #include <SDL3/SDL.h>
 #include <jni.h>
 #include <android/log.h>
@@ -100,9 +101,12 @@ void android_bridge_init_logging() {
   setvbuf(stdout, nullptr, _IOLBF, 0); setvbuf(stderr, nullptr, _IOLBF, 0);
   const std::string log = android_bridge_external_files_dir() + "/standalone.log";
   std::thread([fd=descriptors[0], log] {
-    FILE* input = fdopen(fd, "r"); FILE* output = fopen(log.c_str(), "a"); char line[2048];
-    if (input) { while (fgets(line, sizeof(line), input)) { __android_log_write(ANDROID_LOG_INFO, "ColosseumRecomp", line); if (output) { fputs(line, output); fflush(output); } } fclose(input); }
-    else close(fd);
+    FILE* output = fopen(log.c_str(), "a");
+    pipe_log_read_lines(fd,[&](const std::string& line) {
+      __android_log_write(ANDROID_LOG_INFO,"ColosseumRecomp",line.c_str());
+      if(output){fwrite(line.data(),1,line.size(),output);fflush(output);}
+    });
+    close(fd);
     if (output) fclose(output);
   }).detach();
 }

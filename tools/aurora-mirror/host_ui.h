@@ -32,3 +32,5 @@ int host_ui_aspect();
 bool host_ui_hd_text();
 // The window's drawable width / height (fullscreen included).
 float host_ui_window_aspect();
+
+bool host_ui_stretch_movies();

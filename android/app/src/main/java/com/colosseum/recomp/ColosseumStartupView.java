@@ -15,7 +15,7 @@ public final class ColosseumStartupView extends View {
     private static final int WHITE = Color.rgb(242, 244, 229);
     private static final int METAL = Color.rgb(97, 99, 89);
     private static final int EDGE = Color.rgb(165, 168, 147);
-    private final Typeface face = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private final Typeface face = Typeface.create("sans-serif", Typeface.BOLD);
     private String message = "Starting game...";
     private int percent = -1;
     public ColosseumStartupView(Context context) {
@@ -43,7 +43,10 @@ public final class ColosseumStartupView extends View {
         p.lineTo(x+w,y+h-cut);p.lineTo(x+w-cut,y+h);p.lineTo(x+cut,y+h);p.lineTo(x,y+h-cut);
         p.lineTo(x,y+cut);p.close();
         ink.setStyle(Paint.Style.FILL);ink.setColor(METAL);c.drawPath(p,ink);
-        ink.setStyle(Paint.Style.STROKE);ink.setColor(EDGE);ink.setStrokeWidth(2*s);c.drawPath(p,ink);
+        ink.setStyle(Paint.Style.STROKE);ink.setColor(Color.rgb(24,28,24));ink.setStrokeWidth(4*s);c.drawPath(p,ink);
+        ink.setColor(EDGE);ink.setStrokeWidth(1.2f*s);c.drawPath(p,ink);
+        for(float sy=y+3*s;sy<y+h-3*s;sy+=2*s)
+            line(c,x+cut,sy,x+w-cut,sy,Color.argb(22,190,198,180),s*.5f);
         for(float sx:new float[]{x+10*s,x+w-10*s}) for(float sy:new float[]{y+10*s,y+h-10*s}) {
             ink.setStyle(Paint.Style.FILL);ink.setColor(Color.rgb(35,37,31));c.drawCircle(sx,sy,3*s,ink);
             line(c,sx-2*s,sy,sx+2*s,sy,EDGE,s);
@@ -63,7 +66,13 @@ public final class ColosseumStartupView extends View {
         line(c,28*s,22*s,w-12*s,22*s,EDGE,s);
         text(c,"P★DA",34*s,45*s,23*s,GREEN);
         text(c,"COLOSSEUM",w-155*s,43*s,17*s,WHITE);
+        frame(c,w*.32f,0,w*.68f,18*s,s);
         frame(c,0,h-22*s,w,22*s,s);
+        for(int row=0;row<2;row++) for(int i=0;i<12;i++) {
+            ink.setStyle(Paint.Style.FILL);ink.setColor(Color.rgb(27,32,27));
+            c.drawCircle(w*.46f+i*8*s+row*3*s,5*s+row*8*s,2.4f*s,ink);
+            c.drawCircle(w*.46f+i*8*s+row*3*s,h-16*s+row*8*s,2.4f*s,ink);
+        }
         for(float x=w*.35f;x<w*.65f;x+=10*s) rect(c,x,h-15*s,x+5*s,h-10*s,Color.rgb(28,31,24));
         // Left navigation and the right-hand information plate follow the game layout.
         text(c,"Game data",50*s,h*.39f,22*s,WHITE);
@@ -75,8 +84,14 @@ public final class ColosseumStartupView extends View {
         ink.setStyle(Paint.Style.FILL);ink.setColor(GREEN);c.drawPath(cursor,ink);
         float x=w*.41f,y=h*.27f,pw=w*.55f,ph=h*.53f;
         frame(c,x,y,pw,ph,s);
+        frame(c,x-3*s,y-4*s,38*s,15*s,s);
+        for(int i=0;i<6;i++) {
+            float fin=x+pw-62*s+i*7*s;
+            line(c,fin,y-2*s,fin,y+8*s,Color.rgb(199,207,189),2*s);
+            line(c,fin+2*s,y-2*s,fin+2*s,y+8*s,Color.rgb(32,38,32),s);
+        }
         rect(c,x+9*s,y+12*s,x+pw-9*s,y+ph-12*s,Color.rgb(2,22,17));
-        text(c,"Pokémon Colosseum",x+22*s,y+45*s,22*s,GREEN);
+        text(c,"Pokémon Colosseum",x+22*s,y+45*s,20*s,GREEN);
         float labelSize=18*s;
         ink.setTypeface(face);ink.setTextSize(labelSize);
         while(ink.measureText(message)>pw-44*s && labelSize>11*s) {labelSize-=s;ink.setTextSize(labelSize);}

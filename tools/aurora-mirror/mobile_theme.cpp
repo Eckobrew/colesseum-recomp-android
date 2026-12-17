@@ -1,6 +1,10 @@
 // Colosseum P*DA layout: angular gunmetal hardware, dark scanline LCD, green cursor.
 #include "mobile_theme.h"
 #include <cstdio>
+#include <cmath>
+#if defined(IMGUI_ENABLE_FREETYPE) && defined(__ANDROID__)
+#include <misc/freetype/imgui_freetype.h>
+#endif
 #include <iterator>
 
 namespace {
@@ -46,65 +50,112 @@ void mobile_theme_pop() {
   ImGui::PopStyleVar(7);
   ImGui::PopStyleColor(int(std::size(colors)));
 }
-void mobile_theme_frame(ImVec2 p, ImVec2 size, float scale) {
-  auto* draw = ImGui::GetWindowDrawList();
-  const float x=p.x, y=p.y, w=size.x, h=size.y, metal=18*scale;
-  draw->AddRectFilled(p,ImVec2(x+w,y+h),IM_COL32(2,19,6,255));
-  for(float line=y+metal;line<y+h-metal;line+=3*scale)
-    draw->AddLine(ImVec2(x+metal,line),ImVec2(x+w-metal,line),IM_COL32(29,58,28,180),scale);
-  // Bevelled hardware surrounds the LCD, with the clipped corners of the P*DA.
-  auto plate=[&](float top,float height) {
-    ImVec2 points[]={{x,top+12*scale},{x+12*scale,top},{x+w-12*scale,top},
-      {x+w,top+12*scale},{x+w,top+height},{x,top+height}};
-    draw->AddConvexPolyFilled(points,6,IM_COL32(91,94,86,255));
-    draw->AddPolyline(points,6,IM_COL32(162,164,150,255),ImDrawFlags_Closed,2*scale);
-    for(float sx : {x+10*scale,x+w-10*scale}) {
-      draw->AddCircleFilled(ImVec2(sx,top+height*.6f),3*scale,IM_COL32(38,40,35,255));
-      draw->AddLine(ImVec2(sx-2*scale,top+height*.6f),ImVec2(sx+2*scale,top+height*.6f),
-        IM_COL32(128,132,119,255),scale);
-    }
-    for(float vx=x+w*.52f;vx<x+w*.70f;vx+=9*scale)
-      draw->AddRectFilled(ImVec2(vx,top+4*scale),ImVec2(vx+4*scale,top+9*scale),IM_COL32(31,34,29,255));
-  };
-  plate(y,metal); plate(y+h-metal,metal);
-  draw->AddRect(p,ImVec2(x+w,y+h),IM_COL32(115,118,105,255),0,0,2*scale);
-}
-void mobile_theme_header(const char*, float scale) {
-  auto* draw = ImGui::GetWindowDrawList();
-  const ImVec2 p=ImGui::GetCursorScreenPos();
-  const float width=ImGui::GetContentRegionAvail().x;
-  draw->AddRectFilled(p,ImVec2(p.x+width,p.y+38*scale),IM_COL32(3,20,3,255));
-  draw->AddRect(p,ImVec2(p.x+width,p.y+38*scale),IM_COL32(134,141,119,255),0,0,2*scale);
-  ImGui::SetCursorScreenPos(ImVec2(p.x+8*scale,p.y+6*scale));
-  ImGui::TextColored(ImVec4(.2f,.95f,.06f,1),"P*DA");
-  ImGui::SetCursorScreenPos(ImVec2(p.x+width-105*scale,p.y+6*scale));
-  ImGui::TextColored(ImVec4(1,.25f,.2f,1),"B"); ImGui::SameLine(); ImGui::TextUnformatted("Cancel");
-  ImGui::SetCursorScreenPos(ImVec2(p.x,p.y+58*scale));
-}
-bool mobile_theme_action(const char* text,float width,float scale,bool selected) {
-  const ImVec2 p=ImGui::GetCursorScreenPos();
-  bool clicked=ImGui::InvisibleButton(text,ImVec2(width,48*scale),ImGuiButtonFlags_EnableNav);
-  auto* draw=ImGui::GetWindowDrawList();
-  if(selected||ImGui::IsItemHovered()||ImGui::IsItemFocused()) {
-    const ImVec2 c(p.x+16*scale,p.y+24*scale);
-    for(float radius : {12.f,8.f,3.f}) draw->AddCircle(c,radius*scale,IM_COL32(60,225,32,255),24,scale);
+
+namespace {
+void plate(ImDrawList* d, ImVec2 p, ImVec2 size,float s) {
+  float x=p.x,y=p.y,w=size.x,h=size.y,c=7*s;
+  ImVec2 v[]={{x+c,y},{x+w-c,y},{x+w,y+c},{x+w,y+h-c},{x+w-c,y+h},{x+c,y+h},{x,y+h-c},{x,y+c}};
+  d->AddConvexPolyFilled(v,8,IM_COL32(94,98,93,255));
+  d->AddPolyline(v,8,IM_COL32(24,28,25,255),ImDrawFlags_Closed,4*s);
+  d->AddPolyline(v,8,IM_COL32(168,174,159,255),ImDrawFlags_Closed,1.2f*s);
+  for(float yy=y+3*s;yy<y+h-3*s;yy+=2*s)
+    d->AddLine({x+c,yy},{x+w-c,yy},IM_COL32(190,198,180,22),s*.5f);
+  for(float xx:{x+6*s,x+w-6*s}) {
+    d->AddCircleFilled({xx,y+h*.5f},2.7f*s,IM_COL32(32,36,32,255),12);
+    d->AddLine({xx-1.5f*s,y+h*.5f-s},{xx+1.5f*s,y+h*.5f+s},IM_COL32(157,163,149,255),s);
   }
-  draw->AddText(ImVec2(p.x+40*scale,p.y+14*scale),IM_COL32(245,245,235,255),text);
-  const float right=p.x+width-10*scale,cy=p.y+24*scale;
-  draw->AddTriangleFilled(ImVec2(right-12*scale,cy),ImVec2(right,cy-9*scale),
-    ImVec2(right,cy+9*scale),IM_COL32(60,230,20,255));
+}
+}
+void mobile_theme_panel(ImVec2 p, ImVec2 size,float s) {
+  auto* d=ImGui::GetWindowDrawList();plate(d,p,size,s);
+  d->AddRectFilled({p.x+7*s,p.y+13*s},{p.x+size.x-7*s,p.y+size.y-11*s},IM_COL32(0,23,21,255));
+  d->AddRect({p.x+7*s,p.y+13*s},{p.x+size.x-7*s,p.y+size.y-11*s},IM_COL32(21,39,31,255),0,0,2*s);
+  plate(d,{p.x-3*s,p.y-4*s},{38*s,15*s},s);
+  for(int i=0;i<6;i++) {
+    float xx=p.x+size.x-62*s+i*7*s;
+    d->AddLine({xx,p.y-2*s},{xx,p.y+8*s},IM_COL32(199,207,189,255),2*s);
+    d->AddLine({xx+2*s,p.y-2*s},{xx+2*s,p.y+8*s},IM_COL32(32,38,32,255),s);
+  }
+}
+void mobile_theme_frame(ImVec2 p, ImVec2 size,float s) {
+  auto* d=ImGui::GetWindowDrawList();float x=p.x,y=p.y,w=size.x,h=size.y;
+  d->AddRectFilled(p,{x+w,y+h},IM_COL32(1,18,5,255));
+  for(float yy=y;yy<y+h;yy+=3*s)
+    d->AddLine({x,yy},{x+w,yy},IM_COL32(28,58,28,190),s*.65f);
+  for(float yy:{y,y+h-18*s}) {
+    d->AddRectFilled({x,yy},{x+w,yy+18*s},IM_COL32(18,21,18,255));
+    for(int i=0;i<4;i++)d->AddLine({x,yy+2*s+i*4*s},{x+w,yy+2*s+i*4*s},IM_COL32(69,76,66,255),s);
+    plate(d,{x+w*.32f,yy},{w*.68f,18*s},s);
+    for(int row=0;row<2;row++)for(int i=0;i<12;i++)
+      d->AddCircleFilled({x+w*.46f+i*8*s+row*3*s,yy+5*s+row*8*s},2.3f*s,IM_COL32(28,33,28,255),10);
+  }
+  plate(d,{x,y+18*s},{w,41*s},s);
+  d->AddRectFilled({x+25*s,y+24*s},{x+w-8*s,y+51*s},IM_COL32(0,14,0,255));
+  d->AddRect({x+25*s,y+24*s},{x+w-8*s,y+51*s},IM_COL32(148,160,135,255),0,0,s);
+}
+void mobile_theme_header(const char*,float s) {
+  auto* d=ImGui::GetWindowDrawList();auto p=ImGui::GetWindowPos();auto size=ImGui::GetWindowSize();
+  const ImU32 green=IM_COL32(38,238,22,255);
+  d->AddText({p.x+33*s,p.y+28*s},green,"P");
+  ImVec2 star[10];
+  for(int i=0;i<10;i++) {
+    float angle=-1.5707963f+i*3.14159265f/5.f,r=(i%2?3.f:7.f)*s;
+    star[i]={p.x+50*s+std::cos(angle)*r,p.y+37*s+std::sin(angle)*r};
+  }
+  d->AddConcavePolyFilled(star,10,green);
+  d->AddText({p.x+59*s,p.y+28*s},green,"DA");
+  ImVec2 b(p.x+size.x-94*s,p.y+37*s);
+  d->AddCircleFilled(b,9*s,IM_COL32(171,32,20,255));
+  d->AddCircle(b,9*s,IM_COL32(184,175,149,255),20,s);
+  d->AddText({b.x-5*s,b.y-8*s},IM_COL32_WHITE,"B");
+  d->AddText({b.x+14*s,b.y-8*s},IM_COL32_WHITE,"Cancel");
+  ImGui::SetCursorScreenPos({p.x+24*s,p.y+83*s});
+}
+bool mobile_theme_action(const char* text,float width,float s,bool selected) {
+  auto p=ImGui::GetCursorScreenPos();
+  bool clicked=ImGui::InvisibleButton(text,{width,34*s},ImGuiButtonFlags_EnableNav);
+  auto* d=ImGui::GetWindowDrawList();
+  if(selected||ImGui::IsItemHovered()||ImGui::IsItemFocused()) {
+    ImVec2 c(p.x+10*s,p.y+17*s);
+    for(float r:{11.f,8.f,3.f})d->AddCircle(c,r*s,IM_COL32(69,204,46,255),24,s);
+    d->AddLine({c.x-13*s,c.y},{c.x+13*s,c.y},IM_COL32(69,204,46,255),s);
+  }
+  d->AddText({p.x+31*s+s,p.y+7*s+s},IM_COL32(0,0,0,255),text);
+  d->AddText({p.x+31*s,p.y+7*s},IM_COL32(245,247,235,255),text);
+  float xx=p.x+31*s+ImGui::CalcTextSize(text).x+17*s,cy=p.y+17*s;
+  d->AddTriangleFilled({xx-6*s,cy},{xx+6*s,cy-7*s},{xx+6*s,cy+7*s},IM_COL32(43,228,17,255));
+  ImGui::SetCursorScreenPos({p.x,p.y+41*s});
+  return clicked;
+}
+bool mobile_theme_choice(const char* label,const char* value,float width,float s) {
+  auto p=ImGui::GetCursorScreenPos();
+  bool clicked=ImGui::InvisibleButton(label,{width,32*s},ImGuiButtonFlags_EnableNav);
+  auto* d=ImGui::GetWindowDrawList();
+  if(ImGui::IsItemHovered()||ImGui::IsItemFocused())d->AddRectFilled(p,{p.x+width,p.y+30*s},IM_COL32(10,65,36,255));
+  d->AddText({p.x+4*s,p.y+9*s},IM_COL32(59,218,51,255),label);
+  float xx=p.x+width-ImGui::CalcTextSize(value).x-23*s;
+  d->AddText({xx,p.y+9*s},IM_COL32(247,247,235,255),value);
+  float right=p.x+width-9*s;
+  d->AddTriangleFilled({right+4*s,p.y+18*s},{right-4*s,p.y+13*s},{right-4*s,p.y+23*s},IM_COL32(60,218,30,255));
+  ImGui::SetCursorScreenPos({p.x,p.y+37*s});
   return clicked;
 }
 extern "C" void colosseum_android_configure_imgui() {
   ImGuiIO& io = ImGui::GetIO();
   // Bake at phone resolution before the renderer creates its atlas texture.
   // The menu then scales in logical display units rather than enlarging a tiny font.
-  for (const char* path : {"/system/fonts/Roboto-Regular.ttf", "/system/fonts/RobotoStatic-Regular.ttf",
-                           "/system/fonts/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"}) {
+  for (const char* path : {"/system/fonts/Roboto-Bold.ttf", "/system/fonts/RobotoCondensed-Bold.ttf", "/system/fonts/Roboto-Regular.ttf", "/system/fonts/RobotoStatic-Regular.ttf",
+                           "/system/fonts/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"}) {
     FILE* file = std::fopen(path, "rb");
     if (!file) continue;
     std::fclose(file);
-    if (io.Fonts->AddFontFromFileTTF(path, 48.f)) return;
+    ImFontConfig font_config;
+#if defined(IMGUI_ENABLE_FREETYPE) && defined(__ANDROID__)
+    // Modern Android exposes variable/regular Roboto, not a separate bold file.
+    // Match the P*DA lettering without bundling a Nintendo or system font.
+    font_config.FontBuilderFlags=ImGuiFreeTypeBuilderFlags_Bold;
+#endif
+    if (io.Fonts->AddFontFromFileTTF(path, 48.f, &font_config)) return;
   }
   ImFontConfig config;
   config.SizePixels = 48.f;

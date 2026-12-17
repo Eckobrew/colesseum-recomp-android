@@ -85,6 +85,7 @@ bool host_settings_load(HostSettings* s) {
     else if (key == "aspect") s->aspect = value;
     else if (key == "frame_rate") s->frame_rate = value;
     else if (key == "texture_pack") s->texture_pack = value;
+    else if (key == "stretch_movies") s->stretch_movies = parse_bool(value);
     else if (key == "hd_text") s->hd_text = parse_bool(value);
     else std::fprintf(stderr, "settings: unknown key %s\n", key.c_str());
   }
@@ -144,6 +145,7 @@ bool host_settings_save(const HostSettings& s) {
                s.vsync, s.audio, s.volume, s.deadzone, s.pause_on_focus_loss, s.verbose, s.aspect.c_str(),
                s.hd_text, s.frame_rate.c_str(), s.texture_pack.c_str());
   std::fprintf(f, "touch_controls = %s\ntouch_opacity = %.2f\n", s.touch_controls == 1 ? "on" : s.touch_controls == 2 ? "off" : "auto", s.touch_opacity);
+  std::fprintf(f, "stretch_movies = %d\n", s.stretch_movies);
   const bool ok = std::fclose(f) == 0;
   if (!ok || !SDL_RenamePath(temp.c_str(), path.c_str())) {
     std::fprintf(stderr, "settings: cannot write %s\n", path.c_str());

@@ -24,7 +24,7 @@ enum class AspectSetting { Standard, Wide, Auto };  // 4:3, 16:9, the window's
 // presentation and writes the projection multiplier (and the culling bounds
 // that go with it) into guest RAM. `ram` is MEM1; `window_aspect` the window's
 // width / height.
-void presentation_field(uint8_t* ram, uint32_t ram_size, AspectSetting setting, float window_aspect);
+void presentation_field(uint8_t* ram, uint32_t ram_size, AspectSetting setting, float window_aspect, bool stretch_movies = false);
 
 // Keeps the settled multiplier in place (call before the guest draws a frame).
 void presentation_enforce(uint8_t* ram, uint32_t ram_size);

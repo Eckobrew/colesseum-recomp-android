@@ -90,6 +90,8 @@ int main() {
   static_assert(!frame_interpolation_catchup(true, -0.010));
   HostSettings settings;
   assert(settings.frame_rate == "native");
+  assert(!settings.stretch_movies);
+  settings.stretch_movies=true;
   for (const char* rate : {"native", "60", "120", "display"}) {
     settings.frame_rate = rate;
     settings.texture_pack = "texture packs/replacements";
@@ -98,6 +100,7 @@ int main() {
     HostSettings loaded;
     assert(host_settings_load(&loaded));
     assert(loaded.frame_rate == rate);
+    assert(loaded.stretch_movies);
     assert(loaded.texture_pack == settings.texture_pack);
     assert(loaded.iso == settings.iso);
   }
@@ -107,6 +110,7 @@ int main() {
   std::fclose(file);
   assert(host_settings_load(&settings));
   assert(settings.frame_rate == "native");
+  assert(settings.stretch_movies); // an absent key preserves the caller's setting
   assert(settings.aspect == "auto");
 
   // Boot and movie scenes must remain excluded even when widescreen is on.
@@ -184,5 +188,14 @@ int main() {
   ram[0x47B440] = ram[0x47B441] = 1;
   presentation_field(ram.data(), unsigned(ram.size()), AspectSetting::Wide, 21.0f / 9.0f);
   check(!naming_fill);
+  for(int i=0;i<4;i++) presentation_field(ram.data(), unsigned(ram.size()), AspectSetting::Auto, 21.f/9.f, true);
+  check(std::abs(presentation_present_aspect()-21.f/9.f)<.001f);
+  // Movie stretch changes the output rectangle, not the guest's 4:3 projection.
+  check(ram[0x47E724]==0x3f && ram[0x47E725]==0x80 && ram[0x47E726]==0 && ram[0x47E727]==0);
+  presentation_field(ram.data(), unsigned(ram.size()), AspectSetting::Auto, 21.f/9.f, false);
+  check(std::abs(presentation_present_aspect()-4.f/3.f)<.001f);
+  ram[0x47B440]=0;
+  presentation_field(ram.data(), unsigned(ram.size()), AspectSetting::Standard, 21.f/9.f, true);
+  check(std::abs(presentation_present_aspect()-4.f/3.f)<.001f);
   std::puts("host settings and boot/movie interpolation exclusions passed");
 }

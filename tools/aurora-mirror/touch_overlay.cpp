@@ -18,14 +18,14 @@ std::atomic<bool> active{false};
 PadInput state;
 struct Control { const char* label; float x, y, r; uint16_t bit; };
 const Control controls[] = {
-  {"Stick",.13f,.69f,.125f,0}, {"C",.70f,.78f,.075f,0},
+  {"",.13f,.69f,.125f,0}, {"C",.70f,.78f,.075f,0},
   {"A",.89f,.68f,.075f,0x100}, {"B",.80f,.80f,.058f,0x200},
   {"X",.95f,.51f,.055f,0x400}, {"Y",.82f,.50f,.055f,0x800},
   {"L",.09f,.12f,.065f,0x40}, {"R",.91f,.12f,.065f,0x20},
   {"Z",.77f,.17f,.055f,0x10}, {"Start",.60f,.13f,.055f,0x1000},
   {"Up",.32f,.66f,.042f,0x8}, {"Down",.32f,.86f,.042f,0x4},
   {"Left",.265f,.76f,.042f,0x1}, {"Right",.375f,.76f,.042f,0x2},
-  {"Menu",.48f,.12f,.055f,0}
+  {"P*DA",.48f,.12f,.055f,0}
 };
 float width=1280, height=720;
 bool SDLCALL watch(void*, SDL_Event* e) {
@@ -86,18 +86,23 @@ void touch_overlay_draw(bool paused) {
     if (paused) continue;
     const auto& c=controls[i]; ImVec2 center(c.x*width,c.y*height);
     const int alpha=int(opacity*255);
-    ImU32 color=i==2 ? IM_COL32(50,190,100,alpha) : i==3 ? IM_COL32(220,60,65,alpha) : i==1 ? IM_COL32(220,190,45,alpha) : i==14 ? IM_COL32(17,75,34,alpha) : IM_COL32(65,85,70,alpha);
-    draw->AddCircleFilled(center,c.r*height,color);
-    draw->AddCircle(center,c.r*height,IM_COL32(177,198,180,alpha),0,std::max(1.0f,height*.002f));
+    // GameCube colours with a quieter neutral shell for the remaining controls.
+    ImU32 color=i==2 ? IM_COL32(50,190,100,alpha) : i==3 ? IM_COL32(220,60,65,alpha) : i==1 ? IM_COL32(220,190,45,alpha) : i==8 ? IM_COL32(100,78,150,alpha) : i==14 ? IM_COL32(17,55,27,alpha) : IM_COL32(90,94,96,alpha);
+    if(i==4||i==5||i==6||i==7||i==14) {
+      draw->AddRectFilled({center.x-c.r*height,center.y-c.r*height*.57f},
+        {center.x+c.r*height,center.y+c.r*height*.57f},color,c.r*height*.5f);
+    } else draw->AddCircleFilled(center,c.r*height,color);
+    if(i<4||i==8||i==9)draw->AddCircle(center,c.r*height,IM_COL32(190,194,188,alpha),0,std::max(1.0f,height*.002f));
     ImFont* font = ImGui::GetFont();
     float font_size = std::max(13.0f, height * .04f);
-    ImVec2 text = font->CalcTextSizeA(font_size, FLT_MAX, 0, c.label);
+    const char* label=i==10?"^":i==11?"v":i==12?"<":i==13?">":c.label;
+    ImVec2 text = font->CalcTextSizeA(font_size, FLT_MAX, 0, label);
     if (text.x > c.r * height * 1.8f) {
       font_size *= c.r * height * 1.8f / text.x;
-      text = font->CalcTextSizeA(font_size, FLT_MAX, 0, c.label);
+      text = font->CalcTextSizeA(font_size, FLT_MAX, 0, label);
     }
     draw->AddText(font, font_size, ImVec2(center.x-text.x/2,center.y-text.y/2),
-                  IM_COL32(255,255,255,255), c.label);
+                  IM_COL32(255,255,255,alpha), label);
     if(i<2) {
       float x=((i==0?state.stick_x:state.c_x)-128)/100.f;
       float y=((i==0?state.stick_y:state.c_y)-128)/100.f;

@@ -1461,7 +1461,7 @@ void vi_field() {
   // ModernGekko does each field.
   static const AspectSetting kSettings[] = {AspectSetting::Standard, AspectSetting::Wide, AspectSetting::Auto};
   presentation_field(g_ram.data(), kRamSize, kSettings[std::clamp(host_ui_aspect(), 0, 2)],
-                     host_ui_window_aspect());
+                     host_ui_window_aspect(), host_ui_stretch_movies());
   // The front-end's multiplier for the renderer (BP 0x6F), between whole commands.
   uint8_t hor_plus[5];
   if (presentation_take_bp(hor_plus, false))
@@ -1837,7 +1837,14 @@ void log_to_file_if_unattended() {
 // down (see native.cpp), and the CRT's static teardown would meet them gone
 // ("Device lost" and an abort), so the process ends here.
 [[noreturn]] void end_process(int code) {
+#ifdef __ANDROID__
+  // Save files and the pipeline database were committed before reaching here.
+  // Other runtime threads remain live; never traverse all their stdio locks.
+  std::fflush(stdout);
+  std::fflush(stderr);
+#else
   std::fflush(nullptr);
+#endif
 #ifdef _WIN32
   TerminateProcess(GetCurrentProcess(), UINT(code));
 #endif
@@ -2268,11 +2275,15 @@ static int standalone_main(int argc, char** argv) {
   };
   aurora_native_run_main_thread([](void* data) { (*static_cast<decltype(run_guest)*>(data))(); },
                                 &run_guest, poll_main_thread);
+  std::printf("shutdown: closing audio\n");std::fflush(stdout);
   audio_out_shutdown();
+  std::printf("shutdown: audio closed; stopping renderer\n");std::fflush(stdout);
   aurora_native_shutdown();
 #ifdef __ANDROID__
+  std::printf("shutdown: flushing pipeline cache\n");std::fflush(stdout);
   colosseum_aurora_flush_pipeline_cache();
 #endif
+  std::printf("shutdown: cleanup complete\n");std::fflush(stdout);
   VLOG("standalone: exit 0\n");
   end_process(0);
 }

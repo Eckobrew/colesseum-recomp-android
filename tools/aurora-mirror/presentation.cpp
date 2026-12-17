@@ -33,6 +33,8 @@ constexpr uint32_t kProjectionMultiplier = 0x8047E724;  // read by the guest hoo
 
 uint8_t* g_ram = nullptr;
 uint32_t g_ram_size = 0;
+bool g_stretch_movies=false;
+float g_movie_screen_aspect=4.f/3.f;
 
 bool is_guest_pointer(uint32_t address) { return address >= 0x80000000u && address < 0x81800000u; }
 
@@ -346,7 +348,9 @@ void refresh_archive(bool valid, unsigned room) {
 
 }  // namespace
 
-void presentation_field(uint8_t* ram, uint32_t ram_size, AspectSetting setting, float window_aspect) {
+void presentation_field(uint8_t* ram, uint32_t ram_size, AspectSetting setting, float window_aspect, bool stretch_movies) {
+  g_stretch_movies=stretch_movies;
+  g_movie_screen_aspect=std::isfinite(window_aspect)&&window_aspect>0.f?window_aspect:kAuthoredAspect;
   g_ram = ram;
   g_ram_size = ram_size;
   const bool widescreen = setting != AspectSetting::Standard;
@@ -553,7 +557,11 @@ void presentation_enforce(uint8_t* ram, uint32_t ram_size) {
 
 bool presentation_interpolation_allowed() { return g.interpolation_allowed; }
 
-float presentation_present_aspect() { return g.present_aspect; }
+float presentation_present_aspect() {
+  // Change only presentation of the full video; its authored projection and
+  // texture coordinates remain intact, so no source pixels are cropped.
+  return g_stretch_movies && rd8(kMovieReady) && rd8(kMovieOpen) ? g_movie_screen_aspect : g.present_aspect;
+}
 
 bool presentation_take_bp(uint8_t out[5], bool resync) {
   if (!resync && g.front_end_hor_plus == g.sent_front_end_hor_plus)
