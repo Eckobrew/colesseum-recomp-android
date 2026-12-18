@@ -85,7 +85,7 @@ void NativeGameMenu::install() {
   make(9,0x40,95,408,440,28,0,0,key(10));
   auto append=[&](unsigned old,unsigned first){write(item(old),read(item(old),1)&~0x40,1);write(item(old)+24,kItemBase+first,2);};
   append(0x525,2);append(0xA8A,8);
-  text(1,"Exit game");text(2,"Exit without saving?");
+  text(1,"Exit game");text(2,"Are you sure you want to exit?");
   installed=true;refresh();
   std::printf("native-menu: GC6E01 guest menu extension installed\n");
 }
@@ -115,7 +115,6 @@ void NativeGameMenu::install_field() {
   // A generic native selector has the field-style frame and native cursor.
   clone(base+0x2800,kMenuData+0xE7*28);write(base+0x2802,9,1);
   text(11,"CLOSE");text(12,"EXIT");text(13,"SETTINGS");
-  text(14,"Would you like to save first?");text(15,"Exit without saving?");
   field_installed=true;
 }
 void NativeGameMenu::refresh_field() {
@@ -169,7 +168,7 @@ bool NativeGameMenu::confirm_exit() {
     bool accepted=c.accepted;write(c.stack+8,c.stack_arg);
     std::memcpy(cpu->gpr,c.gpr,sizeof c.gpr);std::memcpy(cpu->fpr,c.fpr,sizeof c.fpr);std::memcpy(cpu->ps1,c.ps1,sizeof c.ps1);
     cpu->lr=c.lr;cpu->ctr=c.ctr;cpu->cr=c.cr;cpu->xer=c.xer;cpu->fpscr=c.fpscr;cpu->pc=kWait;
-    confirmation.reset();text(2,"Exit without saving?");refresh();release_gate=true;
+    confirmation.reset();text(2,"Are you sure you want to exit?");refresh();release_gate=true;
     if(accepted&&quit)quit();return false;
   };
   if(c.kind==Modal::Settings) {
@@ -183,31 +182,12 @@ bool NativeGameMenu::confirm_exit() {
     default:return finish();
     }
   }
-  if(c.kind==Modal::TitleExit) {
-    switch(c.step++) {
-    case 0:return message(2);
-    case 1:return yesno();
-    case 2:c.accepted=int8_t(cpu->gpr[3])==0;return close();
-    default:return finish();
-    }
-  }
+  // Exit never creates a game save. Both menu entry points use the same
+  // native confirmation; Cancel/No returns to the existing menu.
   switch(c.step++) {
-  case 0:return message(14);
+  case 0:return message(2);
   case 1:return yesno();
-  case 2:c.answer=int8_t(cpu->gpr[3]);return close();
-  case 3:
-    if(c.answer==0){c.step=8;return call(0x8006A76C);} // native story save; 1 means success
-    if(c.answer!=1)return finish(); // B/cancel never means No
-    c.step=5;return message(15);
-  case 8:
-    // Restricted saves report success without writing when saving is disabled.
-    // Check that condition before accepting either native save routine's result.
-    if(cpu->gpr[3]!=0)return finish();
-    c.step=4;cpu->gpr[3]=pending_menu==0x109?1:0;
-    return call(pending_menu==0x109?0x800889E4:0x801C766C);
-  case 4:c.accepted=pending_menu==0x109?cpu->gpr[3]==0:cpu->gpr[3]==1;return finish(); // failed/cancelled save stays in game
-  case 5:return yesno();
-  case 6:c.accepted=int8_t(cpu->gpr[3])==0;return close();
+  case 2:c.accepted=int8_t(cpu->gpr[3])==0;return close();
   default:return finish();
   }
 }
@@ -325,6 +305,14 @@ bool NativeGameMenu::host_call(CPUState* state,uint32_t entry) {
   if(!base)return false;
   if(entry==0x8010264C){install();if(installed&&(cpu->gpr[3]==0x41||cpu->gpr[3]==0x109))install_field();if(cpu->gpr[3]==0x80){page=0;refresh();}return false;}
   if(!installed)return false;
+  if(entry==0x80114060&&cpu->gpr[30]==0) {
+    // v0.9/0.10 could write room zero before the first PC visit. Preserve
+    // the loaded story/party data and enter the Outskirt Stand (first playable
+    // area), not the opening cutscene. Only transition registers change.
+    cpu->gpr[30]=1;cpu->gpr[29]=0;cpu->gpr[28]=0;
+    std::printf("native-save: recovering missing return room at Outskirt Stand entrance\n");
+    return false;
+  }
   if(entry==0x8000D3AC)return animate_field();
   if(entry==0x8005D934) {
     uint32_t index=cpu->gpr[3];if(index>=kItemBase&&index<kItemBase+(field_installed?18:10))return ret(base+kItems+(index-kItemBase)*28);

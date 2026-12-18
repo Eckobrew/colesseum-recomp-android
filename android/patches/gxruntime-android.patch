@@ -1,8 +1,29 @@
 diff --git a/GXRuntime/backends/aurora/aurora_graphics.cpp b/GXRuntime/backends/aurora/aurora_graphics.cpp
-index c17c88a..4078dd0 100644
+index c17c88a..547d7e2 100644
 --- a/GXRuntime/backends/aurora/aurora_graphics.cpp
 +++ b/GXRuntime/backends/aurora/aurora_graphics.cpp
-@@ -228,8 +228,9 @@ void core_marker_observer(std::uint32_t reg, std::uint32_t value, void*) {
+@@ -171,6 +171,10 @@ void dump_plan_texture(std::uint32_t address, std::uint32_t format, std::uint32_
+ }
+ 
+ void core_plan_observer(const gxruntime::gxcore::DrawPlan& plan, void*) {
++    // FIFO parsing also runs before the first frame and during surface loss.
++    // Keep parsing guest GX state, but do not record GPU work without a frame.
++    if (!g_frame_open)
++        return;
+     if (plan.ok) {
+         if (plan.has_texture)
+             dump_plan_texture(plan.tex_address, plan.tex_format, plan.tex_width, plan.tex_height,
+@@ -201,7 +205,8 @@ void core_plan_observer(const gxruntime::gxcore::DrawPlan& plan, void*) {
+ }
+ 
+ void core_copy_observer(const gxruntime::gxcore::EfbCopyCommand& cmd, void*) {
+-    aurora::gfx::gxcore::copy_efb_to_texture(cmd);
++    if (g_frame_open)
++        aurora::gfx::gxcore::copy_efb_to_texture(cmd);
+ }
+ 
+ AuroraTextRasterizer g_text_rasterizer = nullptr;
+@@ -228,8 +233,9 @@ void core_marker_observer(std::uint32_t reg, std::uint32_t value, void*) {
          g_text_atlas = 0;
          return;
      }
@@ -14,6 +35,28 @@ index c17c88a..4078dd0 100644
      g_text_atlas = glyph.atlas;
      aurora::gfx::gxcore::write_host_texture(glyph.atlas, 512u * scale, 512u * scale, glyph.x, glyph.y,
                                              glyph.width, glyph.height, glyph.rgba);
+diff --git a/GXRuntime/graphics/aurora/lib/gfx/common.cpp b/GXRuntime/graphics/aurora/lib/gfx/common.cpp
+index 61292d4..c40270d 100644
+--- a/GXRuntime/graphics/aurora/lib/gfx/common.cpp
++++ b/GXRuntime/graphics/aurora/lib/gfx/common.cpp
+@@ -631,7 +631,7 @@ static inline void push_command(CommandType type, const Command::Data& data) {
+ 
+ template <>
+ gx::DrawData* get_last_draw_command() {
+-  if (g_currentRenderPass >= current_render_passes().size()) {
++  if (g_recordingFrame == nullptr || g_currentRenderPass >= current_render_passes().size()) {
+     return nullptr;
+   }
+   auto& last = current_render_passes()[g_currentRenderPass].commands.back();
+@@ -647,7 +647,7 @@ static void push_draw_command(ShaderDrawCommand data) {
+ }
+ 
+ Vec2<uint32_t> get_render_target_size() noexcept {
+-  if (g_currentRenderPass < current_render_passes().size()) {
++  if (g_recordingFrame != nullptr && g_currentRenderPass < current_render_passes().size()) {
+     const auto& size = current_render_passes()[g_currentRenderPass].targetSize;
+     return {size.width, size.height};
+   }
 diff --git a/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp b/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp
 index 80548c3..9d491ca 100644
 --- a/GXRuntime/graphics/aurora/lib/gfx/pipeline_cache.cpp

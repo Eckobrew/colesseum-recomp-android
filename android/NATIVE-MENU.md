@@ -14,25 +14,27 @@ Neither settings list contains an Exit action.
 The actual field Start menu keeps its native frame, cursor, text callback and
 original gameplay action indices. Its final rows are SETTINGS, CLOSE and EXIT.
 SETTINGS reuses the old final row;
-CLOSE returns to play and EXIT opens the save-before-exit flow.
+CLOSE returns to play and EXIT opens a Yes/No exit confirmation.
 Menu labels and settings values are uppercase. Added rows use the same native
 pop-out/retract animation sequences as the original entries. Both field layouts
 (normal and restricted) are supported. Field Settings uses the game's generic
 native selector with all nine rows visible; Up/Down selects, Left/Right or A
 changes a value, and Done/B returns to the field menu.
 
-Field Exit asks “Would you like to save first?” using the game's message box and
-Yes/No selector, initially on No. Yes calls the native story save routine
-(`std235_menuShowSaveMenu`); restricted field mode uses its native capture-save
-routine instead. Only a successful return requests app shutdown. Failure or
-cancellation stays in the game. No opens “Exit without saving?”; only Yes there
-exits. B cancels either question. The title's blue Quit button retains its single
-exit confirmation because no gameplay session is active there.
+Exit asks “Are you sure you want to exit?” using the game's message box
+and Yes/No selector, initially on No. Yes requests normal app shutdown; No or B
+returns to the existing menu. Neither the field Exit action nor the opening
+Quit button creates an in-game save. Normal saving remains available at the
+game's own save points. No separate resume file is created.
 
-Normal shutdown finishes guest execution, flushes the memory card and settings,
-drains pipeline writes, then exits. Flushing alone does not save live progress.
-The native story save uses the game's authored save location/entry semantics;
-this is not an exact-position savestate.
+Normal shutdown finishes guest execution, flushes pending memory-card writes
+and settings, drains pipeline writes, then exits. Flushing alone does not save
+live progress.
+
+v0.9/0.10 offered saving through Exit and could write room zero before the
+first PC visit. Loading such a save now uses the Outskirt Stand entrance
+(room 1, entrance 0), preserving the loaded party/story data and leaving the card untouched.
+A backup of the affected card is kept while recovery is checked.
 
 ## Implementation
 
@@ -69,8 +71,8 @@ text uses the regular font bank throughout its typewriter reveal.
 The native-menu host test covers arena reservation, message/item registration,
 original-index fallback, font aliasing, scrolling past the visible rows, setting
 updates, Done, Cancel and Confirm, nested waits, and
-register/timebase preservation, both field-menu chains, animation enter/leave calls for both layouts, save success/failure,
-discard/cancel paths, restricted capture saves, and the field selector call ABI. A separate font test verifies bold white ink,
+register/timebase preservation, both field-menu chains, animation enter/leave calls for both layouts, Exit confirmation/cancel paths in both layouts, missing-return-room recovery,
+and the field selector call ABI. A separate font test verifies bold white ink,
 dark outlines, blank glyphs and rendering without an Android substitute font.
 The phone test must additionally verify rendered
 layout, controller/touch navigation, settings persistence and real process exit.

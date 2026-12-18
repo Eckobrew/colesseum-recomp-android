@@ -192,5 +192,5 @@ messages, and EOF; the same test can be cross-compiled for Android libc.
 ## Native game options
 
 Version 0.9 extends the opening Options screen and the native gameplay Start menu.
-The field menu has Close, a save-before-exit flow, and native Settings. See
+The field menu has CLOSE, confirmed EXIT (without saving), and native SETTINGS. See
 [NATIVE-MENU.md](NATIVE-MENU.md) for controls, scrolling controls and build details.

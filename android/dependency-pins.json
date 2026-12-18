@@ -32,7 +32,7 @@
     }
   },
   "source_hashes": {
-    "android/patches/gxruntime-android.patch": "d1d628405e2fd2c62c7b01269e0c280558a1b72669a8393bc7d85669c1e68c1b",
+    "android/patches/gxruntime-android.patch": "32686f0daf97c88bf11a4bfa3107a8215d43161c3da7d9c46b8cc7603215a14c",
     "android/gradle/wrapper/gradle-wrapper.jar": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
   },
   "game_data_included": false

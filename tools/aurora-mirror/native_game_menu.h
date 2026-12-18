@@ -28,7 +28,7 @@ private:
     uint32_t gpr[32]; double fpr[32],ps1[32];
     uint32_t lr,ctr,cr,xer,fpscr,stack;
     int step=0; bool accepted=false;
-    int answer=-1; uint32_t stack_arg=0; Modal kind=Modal::TitleExit;
+    uint32_t stack_arg=0; Modal kind=Modal::TitleExit;
   };
   std::optional<Continuation> confirmation;
   struct Animation {

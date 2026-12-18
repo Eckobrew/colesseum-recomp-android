@@ -78,36 +78,17 @@ int main() {
     put(0x80404AE0,0x10,2);menu.host_call(&cpu,0x801028E0);cpu.gpr[29]=id;
   };
   auto advance=[&](uint32_t target){assert(menu.host_call(&cpu,0x80104694));assert(cpu.pc==target);};
-  auto save_call=[&](uint32_t target){advance(0x8006A76C);cpu.gpr[3]=0;advance(target);};
-  // A disabled/missing save destination must not become a false success.
-  field_press(0x41,5);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=0;
-  advance(0x801069FC);advance(0x8006A76C);cpu.gpr[3]=1;
-  assert(!menu.host_call(&cpu,0x80104694));assert(exits==1);
-  // Save failure must not exit. Native save returns a positive success flag.
-  field_press(0x41,5);advance(0x80106D3C);assert(cpu.gpr[4]==0xE000000E);
-  advance(0x8001E074);cpu.gpr[3]=0;advance(0x801069FC);save_call(0x801C766C);
-  cpu.gpr[3]=0;assert(!menu.host_call(&cpu,0x80104694));assert(exits==1);
-  // Successful save exits only after its native routine has returned.
-  field_press(0x41,5);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=0;
-  advance(0x801069FC);save_call(0x801C766C);assert(exits==1);
-  cpu.gpr[3]=1;assert(!menu.host_call(&cpu,0x80104694));assert(exits==2);
-  // No -> discard prompt; No or B in that prompt stays in the game.
-  for(int answer:{1,-1,0}) {
-    field_press(0x41,5);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=1;
-    advance(0x801069FC);advance(0x80106D3C);assert(cpu.gpr[4]==0xE000000F);
-    advance(0x8001E074);cpu.gpr[3]=answer;advance(0x801069FC);
-    assert(!menu.host_call(&cpu,0x80104694));assert(exits==(answer==0?3:2));
+  // Both field variants exit only after Yes, and never invoke a save API.
+  for(unsigned id:{0x41,0x109}) {
+    unsigned exit_index=id==0x41?5:4;
+    int baseline=exits;
+    for(int answer:{1,-1,0}) {
+      field_press(id,exit_index);advance(0x80106D3C);assert(cpu.gpr[4]==0xE0000002);
+      advance(0x8001E074);cpu.gpr[3]=answer;advance(0x801069FC);
+      assert(!menu.host_call(&cpu,0x80104694));assert(exits==baseline+(answer==0?1:0));
+    }
+    field_press(id,id==0x41?4:3);assert(get(0x80404AE0,2)==0x10); // CLOSE remains native
   }
-  field_press(0x41,5);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=uint32_t(-1);
-  advance(0x801069FC);assert(!menu.host_call(&cpu,0x80104694));assert(exits==3);
-  // Restricted field variant uses the game's suspend/capture save routine.
-  field_press(0x109,4);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=0;
-  advance(0x801069FC);save_call(0x800889E4);assert(cpu.gpr[3]==1);
-  cpu.gpr[3]=uint32_t(-1);assert(!menu.host_call(&cpu,0x80104694));assert(exits==3);
-  field_press(0x41,4);assert(get(0x80404AE0,2)==0x10); // Close is untouched
-  field_press(0x109,4);advance(0x80106D3C);advance(0x8001E074);cpu.gpr[3]=0;
-  advance(0x801069FC);save_call(0x800889E4);cpu.gpr[3]=0;
-  assert(!menu.host_call(&cpu,0x80104694));assert(exits==4);
   cpu.gpr[3]=0x700;cpu.gpr[4]=100;cpu.gpr[5]=70;assert(menu.host_call(&cpu,0x8005D9AC));
   cpu.gpr[3]=0x700;cpu.gpr[4]=base+0x2104;cpu.gpr[5]=base+0x2106;
   assert(menu.host_call(&cpu,0x8005D95C));assert(get(base+0x2104,2)==100&&get(base+0x2106,2)==70);
@@ -153,5 +134,14 @@ int main() {
     animation_call(first,0x10);assert(!menu.host_call(&cpu,0x8000D3AC));
     put(win+1,3,1);assert(!menu.host_call(&cpu,0x8000D3AC));
   }
+
+  // Legacy early saves with no PC return room recover without overwriting
+  // the memory-card image; valid authored return rooms remain untouched.
+  cpu.gpr[30]=0;cpu.gpr[29]=999;cpu.gpr[28]=99;
+  assert(!menu.host_call(&cpu,0x80114060));assert(cpu.gpr[30]==1&&cpu.gpr[29]==0&&cpu.gpr[28]==0);
+  cpu.gpr[30]=0x123;cpu.gpr[29]=1;cpu.gpr[28]=2;
+  assert(!menu.host_call(&cpu,0x80114060));assert(cpu.gpr[30]==0x123&&cpu.gpr[29]==1&&cpu.gpr[28]==2);
+  assert(get(0x804083B4)==0); // loading recovery does not rewrite saved data
+
 
 }
