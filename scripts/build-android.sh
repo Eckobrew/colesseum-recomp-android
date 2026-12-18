@@ -6,13 +6,15 @@ JOBS=2
 ISO=""
 BUNDLE_DISC=1
 IPO=()
+ICON_STYLE=""
 while (($#)); do
   case "$1" in
     --iso) ISO="${2:?--iso requires a path}"; shift 2 ;;
     --jobs) JOBS="${2:?--jobs requires a positive integer}"; shift 2 ;;
     --external-disc) BUNDLE_DISC=0; shift ;;
     --ipo) IPO=(--ipo); shift ;;
-    -h|--help) echo "Usage: $0 [--iso GC6E01.iso] [--jobs 2] [--ipo] [--external-disc]"; exit 0 ;;
+    --icon-style) ICON_STYLE="${2:?--icon-style requires standard or pix}"; shift 2 ;;
+    -h|--help) echo "Usage: $0 [--iso GC6E01.iso] [--jobs 2] [--ipo] [--external-disc] [--icon-style standard|pix]"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -53,7 +55,11 @@ cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarc
 CMAKE_BIN="$(command -v cmake)"
 printf 'sdk.dir=%s\ncmake.dir=%s\n' "$ANDROID_HOME" "$(dirname "$(dirname "$CMAKE_BIN")")" > android/local.properties
 export CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
-(cd android && ./gradlew --no-daemon :app:assembleDebug -PprebuiltNative -Dorg.gradle.jvmargs="-Xmx1536m -Dfile.encoding=UTF-8")
+GRADLE_ARGS=(:app:assembleDebug -PprebuiltNative -Dorg.gradle.jvmargs="-Xmx1536m -Dfile.encoding=UTF-8")
+if [[ -n "$ICON_STYLE" ]]; then
+  GRADLE_ARGS+=("-PiconStyle=$ICON_STYLE")
+fi
+(cd android && ./gradlew --no-daemon "${GRADLE_ARGS[@]}")
 python3 scripts/verify-android.py android/app/build/outputs/apk/debug/app-debug.apk
 if [[ -z "$ISO" && -f android/app/src/main/jniLibs/arm64-v8a/libgGC6E01_recomp.so ]]; then
   echo 'APK includes the previously generated personal game module.'

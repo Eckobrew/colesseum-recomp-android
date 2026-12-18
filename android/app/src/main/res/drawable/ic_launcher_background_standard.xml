@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep Orre Shadow-Indigo radial stadium backdrop -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="46"
+                android:startColor="#6C39BE"
+                android:centerColor="#2D1B59"
+                android:endColor="#120E24" />
+        </aapt:attr>
+    </path>
+    <!-- Subtle luminous Colosseum arena ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#A78BFA"
+        android:strokeAlpha="0.24"
+        android:strokeWidth="1.2"
+        android:pathData="M54,20.5A33.5,33.5 0,1 1,54,87.5A33.5,33.5 0,1 1,54,20.5Z" />
+</vector>

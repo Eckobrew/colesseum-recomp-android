@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Material You monochrome adaptive icon layer (Android 13+ themed icons) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M33.5,52.5A20.5,20.5 0,0 1,74.5,52.5L74.5,69.5Q54,81 33.5,69.5Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M33.5,52.5H49M59,52.5H74.5" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,47.5A5,5 0,1 1,54,57.5A5,5 0,1 1,54,47.5Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M50,75.03V66.5A4,4 0,0 1,58,66.5V75.03M38.7,72.05V64.7A3.1,3.1 0,0 1,44.9,64.7V74.12M63.1,74.12V64.7A3.1,3.1 0,0 1,69.3,64.7V72.05" />
+</vector>

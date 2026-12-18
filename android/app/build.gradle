@@ -7,8 +7,8 @@ android {
         applicationId 'com.colosseum.recomp'
         minSdk 28
         targetSdk 35
-        versionCode 11
-        versionName '0.11'
+        versionCode 12
+        versionName '0.12'
         ndk { abiFilters 'arm64-v8a' }
         if (!project.hasProperty("prebuiltNative")) externalNativeBuild {
             cmake {
@@ -29,11 +29,14 @@ android {
     buildTypes { debug { jniDebuggable true } }
 }
 
-// Optional personal artwork lives outside tracked resources. Android resource overlays
-// select it only when explicitly supplied by the owner of the local build.
+// Select the adaptive launcher icon style: 'standard' (default) or 'pix' (-PiconStyle=pix).
 android.sourceSets.main.res.srcDir("build/generated/branding")
 tasks.register('preparePersonalBranding', Exec) {
     workingDir rootProject.projectDir.parentFile
-    commandLine 'python3', 'scripts/prepare-android-branding.py'
+    def args = ['python3', 'scripts/prepare-android-branding.py']
+    if (project.hasProperty("iconStyle")) {
+        args += ['--icon-style', project.property("iconStyle").toString()]
+    }
+    commandLine args
 }
 tasks.named('preBuild').configure { dependsOn 'preparePersonalBranding' }

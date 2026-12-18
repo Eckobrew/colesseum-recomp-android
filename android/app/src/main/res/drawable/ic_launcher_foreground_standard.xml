@@ -1,0 +1,136 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft drop shadow behind the Colosseum Poké Ball emblem -->
+    <path
+        android:fillColor="#080612"
+        android:fillAlpha="0.48"
+        android:pathData="M32.5,54.5A21.5,21.5 0,0 1,75.5,54.5L75.5,72Q54,84 32.5,72Z" />
+
+    <!-- Lower Colosseum amphitheater body (metallic silver-stone) -->
+    <path android:pathData="M32.5,52.5L75.5,52.5L75.5,70Q54,82 32.5,70Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="53"
+                android:endX="54"
+                android:endY="77"
+                android:startColor="#F1F5F9"
+                android:endColor="#C8D1E2" />
+        </aapt:attr>
+    </path>
+
+    <!-- Curved lower amphitheater base plinth shading -->
+    <path
+        android:fillColor="#9EA9BF"
+        android:pathData="M32.5,67.2Q54,79.2 75.5,67.2L75.5,70Q54,82 32.5,70Z" />
+
+    <!-- Warm gold Colosseum frieze band below the equator -->
+    <path android:pathData="M32.5,54.6H75.5V57.2H32.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32.5"
+                android:startY="55.9"
+                android:endX="75.5"
+                android:endY="55.9"
+                android:startColor="#D97706"
+                android:centerColor="#FACC15"
+                android:endColor="#D97706" />
+        </aapt:attr>
+    </path>
+
+    <!-- Three Roman Colosseum arched portals -->
+    <!-- Center main arch -->
+    <path
+        android:fillColor="#181230"
+        android:strokeColor="#7C88A3"
+        android:strokeWidth="0.9"
+        android:pathData="M49.6,75.6L49.6,66.4A4.4,4.4 0,0 1,58.4,66.4L58.4,75.6Q54,76.4 49.6,75.6Z" />
+    <path
+        android:fillColor="#6D39C2"
+        android:fillAlpha="0.45"
+        android:pathData="M50.5,75.2L50.5,69.5H57.5L57.5,75.2Q54,75.9 50.5,75.2Z" />
+
+    <!-- Left arch -->
+    <path
+        android:fillColor="#181230"
+        android:strokeColor="#7C88A3"
+        android:strokeWidth="0.9"
+        android:pathData="M37.9,72.4L37.9,64.6A3.4,3.4 0,0 1,44.7,64.6L44.7,74.6L37.9,72.4Z" />
+    <path
+        android:fillColor="#6D39C2"
+        android:fillAlpha="0.42"
+        android:pathData="M38.7,72.2L38.7,67.8H43.9L43.9,74.0L38.7,72.2Z" />
+
+    <!-- Right arch -->
+    <path
+        android:fillColor="#181230"
+        android:strokeColor="#7C88A3"
+        android:strokeWidth="0.9"
+        android:pathData="M63.3,74.6L63.3,64.6A3.4,3.4 0,0 1,70.1,64.6L70.1,72.4L63.3,74.6Z" />
+    <path
+        android:fillColor="#6D39C2"
+        android:fillAlpha="0.42"
+        android:pathData="M64.1,74.0L64.1,67.8H69.3L69.3,72.2L64.1,74.0Z" />
+
+    <!-- Upper Poké Ball dome (Colosseum Crimson gradient) -->
+    <path android:pathData="M32.5,52.5A21.5,21.5 0,0 1,75.5,52.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="42"
+                android:startY="31"
+                android:endX="66"
+                android:endY="53"
+                android:startColor="#EF4444"
+                android:centerColor="#DC2626"
+                android:endColor="#B91C1C" />
+        </aapt:attr>
+    </path>
+
+    <!-- Glossy specular arc on the upper-left dome -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FCA5A5"
+        android:strokeAlpha="0.72"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:pathData="M37.5,45.8A17.8,17.8 0,0 1,49.4,35.3" />
+
+    <!-- Gunmetal outer silhouette outline -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#181924"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32.5,52.5A21.5,21.5 0,0 1,75.5,52.5L75.5,70Q54,82 32.5,70Z" />
+
+    <!-- Bold Poké Ball equator band -->
+    <path
+        android:fillColor="#181924"
+        android:pathData="M31.8,50.2H76.2V54.8H31.8Z" />
+
+    <!-- Center Poké Ball button outer ring -->
+    <path
+        android:fillColor="#181924"
+        android:pathData="M54,45.7A6.8,6.8 0,1 1,54,59.3A6.8,6.8 0,1 1,54,45.7Z" />
+
+    <!-- Center Poké Ball button metallic face -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M54,48.1A4.4,4.4 0,1 1,54,56.9A4.4,4.4 0,1 1,54,48.1Z" />
+
+    <!-- Subtle inner button detail ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="1.0"
+        android:pathData="M54,50.2A2.3,2.3 0,1 1,54,54.8A2.3,2.3 0,1 1,54,50.2Z" />
+</vector>

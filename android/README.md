@@ -158,15 +158,20 @@ are ignored by release APKs. Preserve an existing play session before profiling.
 `--ez profile_original_movies true` keeps the original guest movie decoder for a
 same-binary comparison. Normal launches always use native decoding when supported.
 
-### Personal launcher artwork
+### Launcher icons
 
-The source tree contains an original P★DA fallback icon. A personal build can use
-an unmodified Pokémon Colosseum title logo by placing it at
-`local_assets/branding/colosseum-logo.png`. Gradle stages that optional file into
-ignored generated resources, inside an original metal backplate. The artwork is
-not downloaded by the build, included in Git, or licensed by this project.
-Remove the local PNG to return to the source-only icon. The artwork used in the
-owner's personal build came from https://www.steamgriddb.com/logo/76500.
+The repository ships two original vector adaptive icons (`108dp` viewport) plus an
+Android 13+ Material You `<monochrome>` layer:
+
+- `standard` (default): full-color Pokémon Colosseum emblem — crimson Poké Ball
+  dome over a 3-arch silver-stone Colosseum amphitheater on a deep Shadow-indigo
+  radial backdrop.
+- `pix`: Pix Material You monoline style (`#2A2F42` matte slate-indigo circle with
+  `#B9C6ED` rounded monoline strokes).
+
+Select a style per build with `./scripts/build-android.sh --icon-style pix` (or
+`./gradlew :app:assembleDebug -PiconStyle=pix`), `COLOSSEUM_ICON_STYLE=pix`, or by
+writing `pix` to the gitignored `local_assets/branding/icon-style.txt`.
 
 ### Presentation and app menus
 
