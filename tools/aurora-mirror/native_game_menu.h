@@ -31,6 +31,11 @@ private:
     int answer=-1; uint32_t stack_arg=0; Modal kind=Modal::TitleExit;
   };
   std::optional<Continuation> confirmation;
+  struct Animation {
+    Continuation saved; uint32_t window=0;
+    uint32_t items[2]{},sequences[2]{};unsigned count=0,next=0;
+  };
+  std::optional<Animation> animation;
   CPUState* cpu=nullptr;
   bool valid(uint32_t address,uint32_t size=4) const;
   uint32_t read(uint32_t address,unsigned size=4) const;
@@ -42,6 +47,7 @@ private:
   void refresh_field();
   void change_setting(int index,int direction);
   bool tick();
+  bool animate_field();
   bool confirm_exit();
   bool ret(uint32_t value=0);
 };

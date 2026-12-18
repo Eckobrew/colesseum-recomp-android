@@ -1,6 +1,7 @@
 #include "native_game_menu.h"
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -88,7 +89,8 @@ void NativeGameMenu::install() {
   installed=true;refresh();
   std::printf("native-menu: GC6E01 guest menu extension installed\n");
 }
-// Preserve retail choice indices: Close stays where the original Exit was.
+// Reuse the old final row for Settings; the appended Close still returns
+// through the retail catch-all close action. Pokémon/P*DA/Items keep their indices.
 // Each appended row uses the field menu's own background and text callback.
 void NativeGameMenu::install_field() {
   if(field_installed)return;
@@ -98,7 +100,7 @@ void NativeGameMenu::install_field() {
     unsigned last=variant?0x12AB:0xDB2,bottom=variant?0x12A6:0x61,middle=variant?0x12A7:0x62;
     unsigned first=10+variant*4;
     const int y=int16_t(read(item(last)+4,2));
-    write(item(last)+16,key(11)); // Close, without changing its action
+    write(item(last)+16,key(13)); // Settings uses the original row animation
     write(item(last),read(item(last),1)&~0x40,1);write(item(last)+24,kItemBase+first,2);
     write(item(bottom)+4,y+86,2);
     for(unsigned row=0;row<2;row++) {
@@ -106,13 +108,13 @@ void NativeGameMenu::install_field() {
       clone(bg,item(middle));write(bg+4,y+row*43,2);write(bg,0,1);
       write(bg+24,kItemBase+first+row*2+1,2);
       clone(choice,item(last));write(choice+4,y+(row+1)*43,2);
-      write(choice,row?0xC0:0x80,1);write(choice+16,key(row?13:12));
+      write(choice,row?0xC0:0x80,1);write(choice+16,key(row?12:11));
       write(choice+24,kItemBase+first+row*2+2,2);
     }
   }
   // A generic native selector has the field-style frame and native cursor.
   clone(base+0x2800,kMenuData+0xE7*28);write(base+0x2802,9,1);
-  text(11,"Close");text(12,"Exit");text(13,"Settings");
+  text(11,"CLOSE");text(12,"EXIT");text(13,"SETTINGS");
   text(14,"Would you like to save first?");text(15,"Exit without saving?");
   field_installed=true;
 }
@@ -123,7 +125,11 @@ void NativeGameMenu::refresh_field() {
     std::string("Touch controls: ")+(s.touch_controls==1?"On":s.touch_controls==2?"Off":"Auto"),
     "Touch opacity: "+std::to_string(int(std::round(s.touch_opacity*100)))+"%","Frame rate: "+s.frame_rate,
     std::string("Pause on focus loss: ")+(s.pause_on_focus_loss?"On":"Off"),"Done"};
-  for(unsigned i=0;i<9;i++){text(i+1,rows[i].c_str());write(base+0x2400+i*4,key(i+1));}
+  for(unsigned i=0;i<9;i++) {
+    std::string label=rows[i];
+    std::transform(label.begin(),label.end(),label.begin(),[](unsigned char c){return char(std::toupper(c));});
+    text(i+1,label.c_str());write(base+0x2400+i*4,key(i+1));
+  }
 }
 void NativeGameMenu::refresh() {
   if(!installed)return;
@@ -205,6 +211,41 @@ bool NativeGameMenu::confirm_exit() {
   default:return finish();
   }
 }
+// The retail controller only knows the original rows. Schedule the same
+// native pop-out (0x10) and retract (0x15) sequences for the appended rows,
+// then resume that controller so its original rows/window transitions run.
+bool NativeGameMenu::animate_field() {
+  constexpr uint32_t entry=0x8000D3AC;
+  if(animation&&cpu->gpr[1]!=animation->saved.stack)return false;
+  if(!animation) {
+    uint32_t window=cpu->gpr[3];
+    if(!field_installed||!valid(window,0xB4))return false;
+    unsigned id=read(window+4),phase=read(window+1,1),current=read(window+0x95,1),previous=read(window+0x97,1);
+    if(id!=0x41&&id!=0x109)return false;
+    bool opening=phase==0&&!read(window+2,1),changed=phase==2&&current!=previous;
+    if(!opening&&!changed)return false;
+    Animation a{};a.window=window;
+    unsigned first_new=id==0x41?4:3,first_item=id==0x41?11:15;
+    auto add=[&](unsigned index,unsigned sequence){
+      if(index<first_new||index>first_new+1)return;
+      a.items[a.count]=kItemBase+first_item+(index-first_new)*2;
+      a.sequences[a.count++]=sequence;
+    };
+    add(current,0x10);if(changed)add(previous,0x15);
+    if(!a.count)return false;
+    auto& c=a.saved;std::memcpy(c.gpr,cpu->gpr,sizeof c.gpr);std::memcpy(c.fpr,cpu->fpr,sizeof c.fpr);
+    std::memcpy(c.ps1,cpu->ps1,sizeof c.ps1);c.lr=cpu->lr;c.ctr=cpu->ctr;c.cr=cpu->cr;
+    c.xer=cpu->xer;c.fpscr=cpu->fpscr;c.stack=cpu->gpr[1];animation=a;
+  }
+  auto& a=*animation;
+  if(a.next<a.count) {
+    cpu->gpr[3]=a.window;cpu->gpr[4]=a.items[a.next];cpu->gpr[5]=a.sequences[a.next++];
+    cpu->lr=entry;cpu->pc=0x801081F8;return true;
+  }
+  auto& c=a.saved;std::memcpy(cpu->gpr,c.gpr,sizeof c.gpr);std::memcpy(cpu->fpr,c.fpr,sizeof c.fpr);
+  std::memcpy(cpu->ps1,c.ps1,sizeof c.ps1);cpu->lr=c.lr;cpu->ctr=c.ctr;cpu->cr=c.cr;
+  cpu->xer=c.xer;cpu->fpscr=c.fpscr;cpu->pc=entry;animation.reset();return false;
+}
 bool NativeGameMenu::tick() {
   if(confirmation&&confirmation->kind!=Modal::Settings)return false; // modal guest threads keep rendering
   uint32_t active=read(kMenuSystem+4),window=read(kMenuSystem+12);
@@ -220,8 +261,8 @@ bool NativeGameMenu::tick() {
   }
   if(field_installed&&(active==0x41||active==0x109)) {
     if(release_gate){if(read(keys,2)&0x30){write(keys+4,pressed&~0x30,2);return false;}release_gate=false;}
-    unsigned choice=read(window+0x94,1)+read(window+0x95,1),exit_index=active==0x41?4:3;
-    if((choice==exit_index||choice==exit_index+1)&&(pressed&0x10)) {
+    unsigned choice=read(window+0x94,1)+read(window+0x95,1),settings_index=active==0x41?3:2,exit_index=settings_index+2;
+    if((choice==settings_index||choice==exit_index)&&(pressed&0x10)) {
       write(keys+4,pressed&~0x10,2);pending_exit=true;pending_menu=active;
       pending_kind=choice==exit_index?Modal::FieldExit:Modal::Settings;release_gate=true;
     }
@@ -284,6 +325,7 @@ bool NativeGameMenu::host_call(CPUState* state,uint32_t entry) {
   if(!base)return false;
   if(entry==0x8010264C){install();if(installed&&(cpu->gpr[3]==0x41||cpu->gpr[3]==0x109))install_field();if(cpu->gpr[3]==0x80){page=0;refresh();}return false;}
   if(!installed)return false;
+  if(entry==0x8000D3AC)return animate_field();
   if(entry==0x8005D934) {
     uint32_t index=cpu->gpr[3];if(index>=kItemBase&&index<kItemBase+(field_installed?18:10))return ret(base+kItems+(index-kItemBase)*28);
   } else if(entry==0x8005D95C&&field_installed&&cpu->gpr[3]==0x700) {

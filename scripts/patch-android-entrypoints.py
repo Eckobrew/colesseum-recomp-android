@@ -8,6 +8,7 @@ from pathlib import Path
 import argparse,re,struct
 HOOKS={
     0x801E5548:(None,0x54485056,'optional native THP decoder'),
+    0x8000D3AC:(0x9421FFF0,0x8000D3AC,'animate added native field menu rows'),
     0x8009AFC0:(0x906D9ED8,0x8009AFC0,'reserve guest menu storage before heap creation'),
     0x8010264C:(0x9421FFF0,0x8010264C,'install native menu records'),
     0x8005D95C:(0x2C030000,0x8005D95C,'native field settings position lookup'),

@@ -12,8 +12,11 @@ immediately. Original Sound/Vibration follow the game's save/cancel behavior.
 Neither settings list contains an Exit action.
 
 The actual field Start menu keeps its native frame, cursor, text callback and
-original action indices. Its old Exit row is labelled Close and returns to play.
-Exit is added directly below Close, followed by Settings. Both field layouts
+original gameplay action indices. Its final rows are SETTINGS, CLOSE and EXIT.
+SETTINGS reuses the old final row;
+CLOSE returns to play and EXIT opens the save-before-exit flow.
+Menu labels and settings values are uppercase. Added rows use the same native
+pop-out/retract animation sequences as the original entries. Both field layouts
 (normal and restricted) are supported. Field Settings uses the game's generic
 native selector with all nine rows visible; Up/Down selects, Left/Right or A
 changes a value, and Done/B returns to the field menu.
@@ -66,7 +69,7 @@ text uses the regular font bank throughout its typewriter reveal.
 The native-menu host test covers arena reservation, message/item registration,
 original-index fallback, font aliasing, scrolling past the visible rows, setting
 updates, Done, Cancel and Confirm, nested waits, and
-register/timebase preservation, both field-menu chains, save success/failure,
+register/timebase preservation, both field-menu chains, animation enter/leave calls for both layouts, save success/failure,
 discard/cancel paths, restricted capture saves, and the field selector call ABI. A separate font test verifies bold white ink,
 dark outlines, blank glyphs and rendering without an Android substitute font.
 The phone test must additionally verify rendered
