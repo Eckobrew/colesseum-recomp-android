@@ -61,6 +61,11 @@ if [[ -n "$ICON_STYLE" ]]; then
 fi
 (cd android && ./gradlew --no-daemon "${GRADLE_ARGS[@]}")
 python3 scripts/verify-android.py android/app/build/outputs/apk/debug/app-debug.apk
+# Publish only after verification, preserving the download site's stable symlink.
+mkdir -p artifacts
+cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/colosseum-recomp-android-arm64-personal.apk.partial
+mv artifacts/colosseum-recomp-android-arm64-personal.apk.partial artifacts/colosseum-recomp-android-arm64-personal.apk
+sha256sum artifacts/colosseum-recomp-android-arm64-personal.apk > artifacts/colosseum-recomp-android-arm64-personal.apk.sha256
 if [[ -z "$ISO" && -f android/app/src/main/jniLibs/arm64-v8a/libgGC6E01_recomp.so ]]; then
   echo 'APK includes the previously generated personal game module.'
 fi

@@ -155,3 +155,23 @@ Evidence: `build/startup-native-movies.log`, `build/startup-original-movies.log`
 The initial native capture was restarted after the wrapper misread a completion
 line from an older session; corrected captures inspect only newly appended data.
 After testing, diagnostic launch state was reset and HLHub was confirmed foreground.
+
+
+## Bundled website package
+
+Version 0.13-bundled was rebuilt on 22 December 2026 from source baseline
+844cc0e and the existing tracked Android runtime patch. It retains native THP
+movie decoding, the guarded idle-loop optimization, cache-flush correction,
+real-time pacing, mobile audio handling, shader-cache preparation and the
+native menus. No game-input changes were introduced for this package.
+
+All 16 standalone host tests passed. Android assembly and lint passed, followed
+by APK signature, AArch64 dependencies, 16 KB ELF alignment, JNI exports,
+compiled game module and embedded ISO SHA-256 checks. The APK's native library
+matches the stripped output of the current native build. Its signing
+certificate matches the previous download, and the version code increases to 13.
+This package was not retested on a phone. Evidence is recorded in
+`build/bundled-current-report.json` and the adjacent build and test logs.
+
+The build helper now replaces the stable download artifact after verification,
+so the website's existing APK symlink follows subsequent successful builds.
