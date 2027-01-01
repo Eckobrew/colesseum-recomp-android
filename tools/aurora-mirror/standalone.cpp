@@ -2227,13 +2227,22 @@ static int standalone_main(int argc, char** argv) {
         profile_pipelines=pipelines;
       }
       if (g_fields - mobile_report_fields >= 300) {
+        static uint64_t mobile_report_cpu = 0;
+        static uint32_t mobile_report_pipelines = 0;
         const auto report_now = Clock::now();
         const double elapsed = std::chrono::duration<double>(report_now - mobile_report_time).count();
-        std::printf("performance: %.1f fields/s (target 59.94), audio %d ms, %llu starvations, %llu dropped frames; idle waits %llu (%.1f%% guest cycles)\n",
-          double(g_fields-mobile_report_fields)/elapsed, audio_out_queued_ms(),
+        const uint64_t report_cpu = guest_cpu_ns();
+        const uint32_t report_pipelines = profile_pipeline_count();
+        const double window_fields = double(g_fields - mobile_report_fields);
+        std::printf("performance: %.1f fields/s (target 59.94), audio %d ms, %llu starvations, %llu dropped frames; idle waits %llu (%.1f%% guest cycles); guest %.2f ms/field, pipelines pending %u, new %u\n",
+          window_fields/elapsed, audio_out_queued_ms(),
           (unsigned long long)audio_out_refills(), (unsigned long long)audio_out_frames_dropped(),
-          (unsigned long long)idle_waits, g_cycles ? 100.0*double(idle_cycles_waited)/double(g_cycles) : 0.0);
+          (unsigned long long)idle_waits, g_cycles ? 100.0*double(idle_cycles_waited)/double(g_cycles) : 0.0,
+          double(report_cpu - mobile_report_cpu) / 1e6 / window_fields,
+          colosseum_aurora_pending_pipelines(),
+          report_pipelines - mobile_report_pipelines);
         mobile_report_time = report_now; mobile_report_fields = g_fields;
+        mobile_report_cpu = report_cpu; mobile_report_pipelines = report_pipelines;
       }
 #endif
 #ifdef __ANDROID__
