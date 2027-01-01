@@ -121,8 +121,17 @@ def main():
     if args.jobs < 1: parser.error('--jobs must be positive')
     output = ROOT / 'build/android-module'
     generated = generate(args.iso.resolve(), args.tools.resolve(), output, args.jobs)
-    run(sys.executable, ROOT/"scripts/patch-android-entrypoints.py", generated)
-    module = cross_compile(generated, output, args.ndk.resolve(), args.jobs, args.ipo)
+    hook_aware = output / 'hook-aware/generated'
+    if hook_aware.exists():
+        shutil.rmtree(hook_aware)
+    run(sys.executable, ROOT / 'scripts/make-hook-aware-module.py',
+        '--src', generated, '--dst', hook_aware,
+        '--functions', ROOT / 'patches/GC6E01-functions.csv',
+        '--mods', ROOT / 'mods',
+        '--idle-continuation', '800FEB9C',
+        '--idle-loop', '800D31E0:800D321C')
+    run(sys.executable, ROOT/"scripts/patch-android-entrypoints.py", hook_aware)
+    module = cross_compile(hook_aware, output, args.ndk.resolve(), args.jobs, args.ipo)
     destination = ROOT / 'android/app/src/main/jniLibs/arm64-v8a/libgGC6E01_recomp.so'
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(module, destination.with_suffix('.so.tmp'))
