@@ -26,8 +26,9 @@ public class ColosseumActivity extends SDLActivity {
                     && getIntent().getBooleanExtra("profile_startup", false)) {
                 // Explicit debug-only launch mode; no persistent settings edits.
                 boolean sample = getIntent().getBooleanExtra("profile_sample_guest", false);
+                int fields = getIntent().getIntExtra("profile_fields", 900);
                 nativeSetenv("STANDALONE_PROFILE_STARTUP", "1");
-                nativeSetenv("STANDALONE_FIELDS", "900");
+                if (fields > 0) nativeSetenv("STANDALONE_FIELDS", String.valueOf(fields));
                 nativeSetenv("STANDALONE_VERBOSE", sample ? "1" : "0");
                 if (getIntent().getBooleanExtra("profile_original_movies", false))
                     nativeSetenv("STANDALONE_NATIVE_THP", "0");
