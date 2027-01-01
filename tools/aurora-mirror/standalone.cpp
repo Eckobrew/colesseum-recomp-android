@@ -1424,11 +1424,19 @@ void poll_main_thread() {
 #if defined(__APPLE__) || defined(__ANDROID__)
   {
     std::lock_guard lock(g_input_mutex);
+#ifdef __ANDROID__
+    g_main_thread_pad = pad_input_read(g_input_field);
+    if (g_input_pending) {
+      g_input_pending = false;
+      g_input_cv.notify_one();
+    }
+#else
     if (g_input_pending) {
       g_main_thread_pad = pad_input_read(g_input_field);
       g_input_pending = false;
       g_input_cv.notify_one();
     }
+#endif
   }
   if (g_close_requested.exchange(false)) {
     SDL_Event quit{};
@@ -1440,17 +1448,28 @@ void poll_main_thread() {
 
 PadInput read_pad(uint64_t field) {
 #ifdef __ANDROID__
+  // Don't stall the guest thread waiting for the main/render thread to finish
+  // a heavy battle draw pass (was costing 5-6 ms/field in battle and pushing
+  // total field time past 16.68 ms). Return the latest polled pad immediately
+  // and wake the main thread asynchronously to refresh it.
   const auto input_begin = g_profile_startup ? Clock::now() : Clock::time_point{};
-#endif
-#if defined(__APPLE__) || defined(__ANDROID__)
+  PadInput pad;
+  {
+    std::lock_guard lock(g_input_mutex);
+    g_input_field = field;
+    g_input_pending = true;
+    pad = g_main_thread_pad;
+  }
+  aurora_native_wake_main_thread();
+  if (g_profile_startup)
+    g_profile_input_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - input_begin).count();
+  return pad;
+#elif defined(__APPLE__)
   std::unique_lock lock(g_input_mutex);
   g_input_field = field;
   g_input_pending = true;
   aurora_native_wake_main_thread();
   g_input_cv.wait(lock, [] { return !g_input_pending; });
-#ifdef __ANDROID__
-  if(g_profile_startup) g_profile_input_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-input_begin).count();
-#endif
   return g_main_thread_pad;
 #else
   return pad_input_read(field);
