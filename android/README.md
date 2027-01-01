@@ -143,8 +143,9 @@ into the APK. Build/ABI checks cannot establish gameplay correctness. Boot,
 audio, Bluetooth/USB gamepads, multitouch, save persistence and repeated
 background/surface recreation require a real device and the original disc.
 
-Runtime changes are carried in `android/patches/gxruntime-android.patch`.
-`scripts/prepare-android.py` applies them idempotently and fails on conflicts.
+Runtime changes are carried directly in the `Eckobrew/RecompCore-ModernGekko`
+(`android-gxruntime-fixes`) submodule fork referenced by `Eckobrew/ModernGekko`
+(`android-gxruntime-fixes`).
 SDL Java is staged automatically and is not maintained as a forked source copy.
 
 ### Startup profiling (debug APK only)

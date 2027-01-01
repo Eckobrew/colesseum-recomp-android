@@ -1,6 +1,7 @@
 [submodule "lib/ModernGekko"]
 	path = lib/ModernGekko
-	url = https://github.com/dougchansan/ModernGekko.git
+	url = https://github.com/Eckobrew/ModernGekko.git
+	branch = android-gxruntime-fixes
 [submodule "lib/DolRecomp"]
 	path = lib/DolRecomp
 	url = https://github.com/ExpansionPak/DolRecomp.git
